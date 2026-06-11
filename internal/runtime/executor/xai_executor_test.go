@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	_ "github.com/router-for-me/CLIProxyAPI/v7/internal/translator"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/usage"
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
 	"github.com/tidwall/gjson"
 )
@@ -590,5 +592,108 @@ func TestXAIExecutorExecuteVideosUsesNativeEndpointFromRequestPath(t *testing.T)
 				t.Fatalf("path = %q, want %s", gotPath, tt.wantPath)
 			}
 		})
+	}
+}
+
+// usageCapturePlugin records usage records delivered through the default
+// manager so tests can assert that image/video requests publish usage.
+type usageCapturePlugin struct {
+	ch chan usage.Record
+}
+
+func (p *usageCapturePlugin) HandleUsage(_ context.Context, record usage.Record) {
+	select {
+	case p.ch <- record:
+	default:
+	}
+}
+
+// waitForModelUsage drains delivered records until one matches the model,
+// ignoring records leaked from other tests on the shared default manager.
+func waitForModelUsage(t *testing.T, ch chan usage.Record, model string) usage.Record {
+	t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case record := <-ch:
+			if record.Model == model {
+				return record
+			}
+		case <-timeout:
+			t.Fatalf("timed out waiting for usage record for model %q", model)
+			return usage.Record{}
+		}
+	}
+}
+
+func TestXAIExecutorExecuteImagesPublishesUsage(t *testing.T) {
+	plugin := &usageCapturePlugin{ch: make(chan usage.Record, 16)}
+	usage.RegisterPlugin(plugin)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"created":1,"data":[{"b64_json":"AA=="}],"usage":{"input_tokens":12,"output_tokens":34,"total_tokens":46}}`))
+	}))
+	defer server.Close()
+
+	exec := NewXAIExecutor(&config.Config{})
+	auth := &cliproxyauth.Auth{
+		Provider:   "xai",
+		Attributes: map[string]string{"base_url": server.URL},
+		Metadata:   map[string]any{"access_token": "xai-token"},
+	}
+
+	const model = "grok-usage-image"
+	_, err := exec.Execute(context.Background(), auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: []byte(`{"model":"grok-usage-image","prompt":"draw"}`),
+	}, cliproxyexecutor.Options{
+		SourceFormat: sdktranslator.FromString("openai-image"),
+		Metadata: map[string]any{
+			cliproxyexecutor.RequestPathMetadataKey: "/v1/images/generations",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+
+	record := waitForModelUsage(t, plugin.ch, model)
+	if record.Detail.InputTokens != 12 || record.Detail.OutputTokens != 34 {
+		t.Fatalf("usage detail = %+v, want input=12 output=34", record.Detail)
+	}
+}
+
+func TestXAIExecutorExecuteVideosRetrievePublishesUsage(t *testing.T) {
+	plugin := &usageCapturePlugin{ch: make(chan usage.Record, 16)}
+	usage.RegisterPlugin(plugin)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		// Completed retrieve carries usage once the async job finishes.
+		_, _ = w.Write([]byte(`{"request_id":"vid_1","status":"completed","usage":{"input_tokens":5,"output_tokens":7,"total_tokens":12}}`))
+	}))
+	defer server.Close()
+
+	exec := NewXAIExecutor(&config.Config{})
+	auth := &cliproxyauth.Auth{
+		Provider:   "xai",
+		Attributes: map[string]string{"base_url": server.URL},
+		Metadata:   map[string]any{"access_token": "xai-token"},
+	}
+
+	const model = "grok-usage-video"
+	_, err := exec.Execute(context.Background(), auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: []byte(`{"request_id":"vid_1"}`),
+	}, cliproxyexecutor.Options{
+		SourceFormat: sdktranslator.FromString("openai-video"),
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+
+	record := waitForModelUsage(t, plugin.ch, model)
+	if record.Detail.InputTokens != 5 || record.Detail.OutputTokens != 7 {
+		t.Fatalf("usage detail = %+v, want input=5 output=7", record.Detail)
 	}
 }

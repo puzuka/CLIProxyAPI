@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/apikeypolicy"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/managementasset"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/usageportal"
 )
 
 func TestUsagePortalServesHTML(t *testing.T) {
@@ -119,6 +122,52 @@ func TestUsagePortalDataValidatesAPIKey(t *testing.T) {
 		}
 	})
 
+	t.Run("quota status", func(t *testing.T) {
+		apikeypolicy.ResetForTesting()
+		server.cfg.APIKeyMetadata = map[string]config.APIKeyMetadata{
+			config.APIKeyID("test-key"): {
+				Name:            "Test key",
+				QuotaPeriod:     config.APIKeyQuotaPeriodDaily,
+				TokenQuotaLimit: 1000,
+			},
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/usage/test-key/data?window=7d", nil)
+		rr := httptest.NewRecorder()
+		server.engine.ServeHTTP(rr, req)
+
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
+		}
+		var payload struct {
+			KeyMetadata struct {
+				Name string `json:"name"`
+			} `json:"key_metadata"`
+			KeyStatus   string `json:"key_status"`
+			QuotaStatus struct {
+				Period     string `json:"period"`
+				TokenQuota struct {
+					Used      int64 `json:"used"`
+					Limit     int64 `json:"limit"`
+					Remaining int64 `json:"remaining"`
+					Unlimited bool  `json:"unlimited"`
+				} `json:"token_quota"`
+			} `json:"quota_status"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal response: %v body=%s", err, rr.Body.String())
+		}
+		if payload.KeyMetadata.Name != "Test key" || payload.KeyStatus != config.APIKeyStatusActive {
+			t.Fatalf("identity = name %q status %q, want Test key active", payload.KeyMetadata.Name, payload.KeyStatus)
+		}
+		if payload.QuotaStatus.Period != config.APIKeyQuotaPeriodDaily {
+			t.Fatalf("quota period = %q, want daily", payload.QuotaStatus.Period)
+		}
+		if payload.QuotaStatus.TokenQuota.Limit != 1000 || payload.QuotaStatus.TokenQuota.Used != 0 || payload.QuotaStatus.TokenQuota.Remaining != 1000 || payload.QuotaStatus.TokenQuota.Unlimited {
+			t.Fatalf("token quota = %+v, want used=0 limit=1000 remaining=1000 limited", payload.QuotaStatus.TokenQuota)
+		}
+	})
+
 	t.Run("invalid key", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/usage/bad-key/data", nil)
 		rr := httptest.NewRecorder()
@@ -128,6 +177,38 @@ func TestUsagePortalDataValidatesAPIKey(t *testing.T) {
 			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusUnauthorized, rr.Body.String())
 		}
 	})
+}
+
+func TestReconcileQuotaStatusWithVisibleUsage(t *testing.T) {
+	status := apikeypolicy.QuotaStatus{
+		Period: config.APIKeyQuotaPeriodOneTime,
+		TokenQuota: apikeypolicy.QuotaMetricInt{
+			Limit: 1000,
+		},
+		USDQuota: apikeypolicy.QuotaMetricFloat{
+			Unlimited: true,
+		},
+	}
+	snapshot := usageportal.Snapshot{
+		WindowDays: 1,
+		Totals: usageportal.Aggregate{
+			Requests: 2,
+		},
+	}
+	snapshot.Totals.Tokens.TotalTokens = 650
+	snapshot.Totals.CostUSD = 0.002
+
+	reconcileQuotaStatusWithVisibleUsage(&status, snapshot)
+
+	if status.Requests != 2 {
+		t.Fatalf("requests = %d, want 2", status.Requests)
+	}
+	if status.TokenQuota.Used != 650 || status.TokenQuota.Remaining != 350 || status.TokenQuota.Exceeded {
+		t.Fatalf("token quota = %+v, want used=650 remaining=350 not exceeded", status.TokenQuota)
+	}
+	if status.Blocked {
+		t.Fatalf("blocked = true, want false")
+	}
 }
 
 func containsAll(value string, parts ...string) bool {

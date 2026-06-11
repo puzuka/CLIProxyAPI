@@ -95,3 +95,12 @@ type StatusError interface {
 	error
 	StatusCode() int
 }
+
+// RequestScopedError marks an error as scoped to a single request, such as
+// retrieving an async job by an ID the upstream does not recognize. These
+// failures say nothing about credential or model availability, so the auth
+// manager must not penalize auth/model state when it sees one.
+type RequestScopedError interface {
+	error
+	RequestScoped() bool
+}

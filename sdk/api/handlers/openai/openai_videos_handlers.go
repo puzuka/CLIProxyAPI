@@ -479,7 +479,35 @@ func (h *OpenAIAPIHandler) handleXAIVideosNativePost(c *gin.Context) {
 		return
 	}
 
+	rawJSON = normalizeXAIVideosNativeImages(rawJSON)
 	h.collectXAIVideosNative(c, rawJSON, videoModel)
+}
+
+// normalizeXAIVideosNativeImages rewrites string-form image inputs into the
+// {"url": ...} object shape xAI's native video endpoints expect. A bare image
+// string (e.g. a data URL) is rejected by xAI with
+// "image: invalid type: string ..., expected struct ImageUrl".
+func normalizeXAIVideosNativeImages(rawJSON []byte) []byte {
+	if image := gjson.GetBytes(rawJSON, "image"); image.Exists() && image.Type == gjson.String {
+		if url := strings.TrimSpace(image.String()); url != "" {
+			rawJSON, _ = sjson.SetBytes(rawJSON, "image.url", url)
+		}
+	}
+	for _, field := range []string{"reference_images", "reference_image_urls"} {
+		refs := gjson.GetBytes(rawJSON, field)
+		if !refs.IsArray() {
+			continue
+		}
+		for i, item := range refs.Array() {
+			if item.Type != gjson.String {
+				continue
+			}
+			if url := strings.TrimSpace(item.String()); url != "" {
+				rawJSON, _ = sjson.SetBytes(rawJSON, fmt.Sprintf("%s.%d.url", field, i), url)
+			}
+		}
+	}
+	return rawJSON
 }
 
 func (h *OpenAIAPIHandler) XAIVideosRetrieve(c *gin.Context) {
@@ -487,6 +515,10 @@ func (h *OpenAIAPIHandler) XAIVideosRetrieve(c *gin.Context) {
 	if requestID == "" {
 		requestID = strings.TrimSpace(c.Param("video_id"))
 	}
+	// OpenAI-style clients build the retrieve path from the create response id,
+	// which carries a "video_" prefix. xAI's native retrieve only accepts the
+	// bare request_id and rejects the prefixed form with "Malformed request ID".
+	requestID = strings.TrimPrefix(requestID, "video_")
 	if requestID == "" {
 		c.JSON(http.StatusBadRequest, handlers.ErrorResponse{
 			Error: handlers.ErrorDetail{
@@ -504,6 +536,7 @@ func (h *OpenAIAPIHandler) XAIVideosRetrieve(c *gin.Context) {
 
 func (h *OpenAIAPIHandler) VideosRetrieve(c *gin.Context) {
 	videoID := strings.TrimSpace(c.Param("video_id"))
+	videoID = strings.TrimPrefix(videoID, "video_")
 	if videoID == "" {
 		c.JSON(http.StatusBadRequest, handlers.ErrorResponse{
 			Error: handlers.ErrorDetail{

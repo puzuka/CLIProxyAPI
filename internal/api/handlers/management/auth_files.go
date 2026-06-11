@@ -29,6 +29,7 @@ import (
 	geminiAuth "github.com/router-for-me/CLIProxyAPI/v7/internal/auth/gemini"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/auth/kimi"
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v7/internal/auth/xai"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/interfaces"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
@@ -360,6 +361,257 @@ func (h *Handler) PatchAuthFileModels(c *gin.Context) {
 	})
 }
 
+// validateProviderPrefix validates a provider-level prefix.
+// Allowed: max 5 lowercase alphanumeric characters.
+func validateProviderPrefix(prefix string) (string, error) {
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" {
+		return "", nil
+	}
+	if len(prefix) > 5 {
+		return "", fmt.Errorf("prefix must be at most 5 characters")
+	}
+	for _, r := range prefix {
+		if !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) {
+			return "", fmt.Errorf("prefix must contain only lowercase letters and digits")
+		}
+	}
+	return prefix, nil
+}
+
+// GetProviderModels returns provider-level model configuration and the count of auth files for the provider.
+func (h *Handler) GetProviderModels(c *gin.Context) {
+	provider := strings.ToLower(strings.TrimSpace(c.Query("provider")))
+	if provider == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "provider is required"})
+		return
+	}
+
+	// Count auth files belonging to this provider.
+	count := 0
+	if h.authManager != nil {
+		for _, auth := range h.authManager.List() {
+			if strings.ToLower(strings.TrimSpace(auth.Provider)) == provider {
+				count++
+			}
+		}
+	}
+
+	// Read provider-level config.
+	useAll := false
+	providerPrefix := ""
+	var models []gin.H
+	if h.cfg.ProviderModels != nil {
+		if pm, ok := h.cfg.ProviderModels[provider]; ok {
+			useAll = pm.UseAll
+			providerPrefix = strings.TrimSpace(pm.Prefix)
+			for _, m := range pm.Models {
+				entry := gin.H{"id": m.ID}
+				if m.DisplayName != "" {
+					entry["display_name"] = m.DisplayName
+				}
+				if m.Type != "" {
+					entry["type"] = m.Type
+				}
+				if m.OwnedBy != "" {
+					entry["owned_by"] = m.OwnedBy
+				}
+				models = append(models, entry)
+			}
+		}
+	}
+	if models == nil {
+		models = []gin.H{}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"models":  models,
+		"use_all": useAll,
+		"count":   count,
+		"prefix":  providerPrefix,
+	})
+}
+
+// PatchProviderModels saves provider-level model configuration and optionally applies models to all auth files.
+func (h *Handler) PatchProviderModels(c *gin.Context) {
+	if h.authManager == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "core auth manager unavailable"})
+		return
+	}
+
+	var req struct {
+		Provider string                   `json:"provider"`
+		Prefix   *string                  `json:"prefix"`
+		UseAll   *bool                    `json:"use_all"`
+		Models   []authFileModelPatchItem `json:"models"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	provider := strings.ToLower(strings.TrimSpace(req.Provider))
+	if provider == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "provider is required"})
+		return
+	}
+
+	var providerPrefix string
+	if req.Prefix != nil {
+		var prefixErr error
+		providerPrefix, prefixErr = validateProviderPrefix(*req.Prefix)
+		if prefixErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": prefixErr.Error()})
+			return
+		}
+	}
+
+	useAll := req.UseAll != nil && *req.UseAll
+
+	// Normalize models.
+	var configModels []config.ProviderModelEntry
+	seen := make(map[string]struct{})
+	for _, m := range req.Models {
+		id := strings.TrimSpace(m.ID)
+		if id == "" {
+			continue
+		}
+		key := strings.ToLower(id)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		configModels = append(configModels, config.ProviderModelEntry{
+			ID:          id,
+			DisplayName: strings.TrimSpace(m.DisplayName),
+			Type:        strings.TrimSpace(m.Type),
+			OwnedBy:     strings.TrimSpace(m.OwnedBy),
+		})
+	}
+
+	// Save to config.
+	if h.cfg.ProviderModels == nil {
+		h.cfg.ProviderModels = make(map[string]config.ProviderModelsConfig)
+	}
+	h.cfg.ProviderModels[provider] = config.ProviderModelsConfig{
+		Prefix: providerPrefix,
+		UseAll: useAll,
+		Models: configModels,
+	}
+
+	// If use_all is true, apply models to all auth files of this provider.
+	applyCount := 0
+	if useAll {
+		storageModels := make([]map[string]any, 0, len(configModels))
+		for _, m := range configModels {
+			entry := map[string]any{"id": m.ID}
+			if m.DisplayName != "" {
+				entry["display_name"] = m.DisplayName
+			}
+			if m.Type != "" {
+				entry["type"] = m.Type
+			}
+			if m.OwnedBy != "" {
+				entry["owned_by"] = m.OwnedBy
+			}
+			storageModels = append(storageModels, entry)
+		}
+
+		for _, auth := range h.authManager.List() {
+			if strings.ToLower(strings.TrimSpace(auth.Provider)) != provider {
+				continue
+			}
+			if auth.Metadata == nil {
+				auth.Metadata = make(map[string]any)
+			}
+			// Backup current models before overwriting (only if not already backed up).
+			if _, alreadyBackedUp := auth.Metadata["provider_models_backup"]; !alreadyBackedUp {
+				if existingModels, hasModels := auth.Metadata["models"]; hasModels {
+					auth.Metadata["provider_models_backup"] = existingModels
+				} else if existingManual, hasManual := auth.Metadata["manual_models"]; hasManual {
+					auth.Metadata["provider_models_backup"] = existingManual
+				}
+			}
+			auth.Metadata["models"] = storageModels
+			delete(auth.Metadata, "manual_models")
+			auth.UpdatedAt = time.Now()
+			if _, err := h.authManager.Update(c.Request.Context(), auth); err != nil {
+				log.WithError(err).WithField("auth_id", auth.ID).Warn("failed to apply provider models to auth file")
+			} else {
+				applyCount++
+			}
+		}
+	} else {
+		// use_all is false: restore backed-up models for each auth file of this provider.
+		for _, auth := range h.authManager.List() {
+			if strings.ToLower(strings.TrimSpace(auth.Provider)) != provider {
+				continue
+			}
+			if auth.Metadata == nil {
+				continue
+			}
+			backup, hasBackup := auth.Metadata["provider_models_backup"]
+			if !hasBackup {
+				continue
+			}
+			// Restore backup to models and remove backup key.
+			auth.Metadata["models"] = backup
+			delete(auth.Metadata, "provider_models_backup")
+			delete(auth.Metadata, "manual_models")
+			auth.UpdatedAt = time.Now()
+			if _, err := h.authManager.Update(c.Request.Context(), auth); err != nil {
+				log.WithError(err).WithField("auth_id", auth.ID).Warn("failed to restore backed-up models for auth file")
+			}
+		}
+	}
+
+	// Build response models.
+	responseModels := make([]gin.H, 0, len(configModels))
+	for _, m := range configModels {
+		entry := gin.H{"id": m.ID}
+		if m.DisplayName != "" {
+			entry["display_name"] = m.DisplayName
+		}
+		if m.Type != "" {
+			entry["type"] = m.Type
+		}
+		if m.OwnedBy != "" {
+			entry["owned_by"] = m.OwnedBy
+		}
+		responseModels = append(responseModels, entry)
+	}
+
+	// Count auth files for the provider.
+	count := 0
+	for _, auth := range h.authManager.List() {
+		if strings.ToLower(strings.TrimSpace(auth.Provider)) == provider {
+			count++
+		}
+	}
+
+	// Persist config.
+	if err := config.SaveConfigPreserveComments(h.configFilePath, h.cfg); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
+		return
+	}
+
+	// Reload config to ensure in-memory state matches persisted state.
+	if reloaded, err := config.LoadConfig(h.configFilePath); err == nil {
+		h.cfg = reloaded
+	} else {
+		log.WithError(err).Warn("failed to reload config after saving provider models")
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":  "ok",
+		"prefix":  providerPrefix,
+		"models":  responseModels,
+		"use_all": useAll,
+		"count":   count,
+		"applied": applyCount,
+	})
+}
+
 func authFileModelResponseItems(models []*registry.ModelInfo) []gin.H {
 	result := make([]gin.H, 0, len(models))
 	for _, m := range models {
@@ -576,6 +828,16 @@ func (h *Handler) buildAuthFileEntry(auth *coreauth.Auth) gin.H {
 	}
 	// Expose note from Attributes (set by synthesizer from JSON "note" field).
 	// Fall back to Metadata for auths registered via UploadAuthFile (no synthesizer).
+	// Expose prefix from Metadata (set by PatchAuthFileFields or synthesizer).
+	if prefix := strings.TrimSpace(auth.Prefix); prefix != "" {
+		entry["prefix"] = prefix
+	} else if auth.Metadata != nil {
+		if rawPrefix, ok := auth.Metadata["prefix"].(string); ok {
+			if trimmed := strings.TrimSpace(rawPrefix); trimmed != "" {
+				entry["prefix"] = trimmed
+			}
+		}
+	}
 	if note := strings.TrimSpace(authAttribute(auth, "note")); note != "" {
 		entry["note"] = note
 	} else if auth.Metadata != nil {

@@ -104,6 +104,9 @@ func collectOpenAIContent(content gjson.Result, segments *[]string) {
 				addIfNotEmpty(segments, part.Get("text").String())
 			case "image_url":
 				addIfNotEmpty(segments, part.Get("image_url.url").String())
+			case "video_url":
+				addIfNotEmpty(segments, part.Get("video_url.url").String())
+				addIfNotEmpty(segments, part.Get("video_url").String())
 			case "input_audio", "output_audio", "audio":
 				addIfNotEmpty(segments, part.Get("id").String())
 			case "tool_result":

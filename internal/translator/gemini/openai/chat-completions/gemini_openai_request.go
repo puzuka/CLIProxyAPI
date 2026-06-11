@@ -14,7 +14,7 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-const geminiFunctionThoughtSignature = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="
+const geminiFunctionThoughtSignature = "skip_thought_signature_validator"
 
 func parseBase64DataURL(dataURL string) (mimeType string, data string, ok bool) {
 	trimmed, found := strings.CutPrefix(strings.TrimSpace(dataURL), "data:")
@@ -40,6 +40,15 @@ func parseBase64DataURL(dataURL string) (mimeType string, data string, ok bool) 
 		return "", "", false
 	}
 	return metadataParts[0], payload, true
+}
+
+func appendYouTubeVideoFileParts(node []byte, p int, raw string) ([]byte, int) {
+	for _, ytURL := range common.ExtractYouTubeURLs(raw) {
+		node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.fileUri", ytURL)
+		node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.mimeType", "video/*")
+		p++
+	}
+	return node, p
 }
 
 // ConvertOpenAIRequestToGemini converts an OpenAI Chat Completions request (raw JSON)
@@ -198,11 +207,7 @@ func ConvertOpenAIRequestToGemini(modelName string, inputRawJSON []byte, _ bool)
 				if content.Type == gjson.String {
 					node, _ = sjson.SetBytes(node, "parts.0.text", content.String())
 					p := 1
-					for _, ytURL := range common.ExtractYouTubeURLs(content.String()) {
-						node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.fileUri", ytURL)
-						node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.mimeType", "video/*")
-						p++
-					}
+					node, p = appendYouTubeVideoFileParts(node, p, content.String())
 				} else if content.IsArray() {
 					items := content.Array()
 					p := 0
@@ -214,11 +219,7 @@ func ConvertOpenAIRequestToGemini(modelName string, inputRawJSON []byte, _ bool)
 								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".text", text)
 							}
 							p++
-							for _, ytURL := range common.ExtractYouTubeURLs(text) {
-								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.fileUri", ytURL)
-								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".fileData.mimeType", "video/*")
-								p++
-							}
+							node, p = appendYouTubeVideoFileParts(node, p, text)
 						case "image_url":
 							imageURL := item.Get("image_url.url").String()
 							if imageURL == "" {
@@ -240,6 +241,8 @@ func ConvertOpenAIRequestToGemini(modelName string, inputRawJSON []byte, _ bool)
 								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".inlineData.data", data)
 								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".thoughtSignature", geminiFunctionThoughtSignature)
 								p++
+							} else {
+								node, p = appendYouTubeVideoFileParts(node, p, videoURL)
 							}
 						case "file":
 							filename := item.Get("file.filename").String()
@@ -298,6 +301,8 @@ func ConvertOpenAIRequestToGemini(modelName string, inputRawJSON []byte, _ bool)
 								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".inlineData.data", data)
 								node, _ = sjson.SetBytes(node, "parts."+itoa(p)+".thoughtSignature", geminiFunctionThoughtSignature)
 								p++
+							} else {
+								node, p = appendYouTubeVideoFileParts(node, p, videoURL)
 							}
 						}
 					}

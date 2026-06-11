@@ -23,6 +23,12 @@ const (
 	copilotTokenURL = "https://api.github.com/copilot_internal/v2/token"
 	defaultScope    = "read:user"
 
+	// tokenExchangeAPIVersion pins the GitHub token-exchange endpoint
+	// (api.github.com) to the API version observed in captured VS Code Copilot
+	// traffic. It intentionally differs from the model endpoints, which use the
+	// version returned by RequestHeaders.
+	tokenExchangeAPIVersion = "2025-04-01"
+
 	defaultPollInterval = 5 * time.Second
 	maxPollDuration     = 15 * time.Minute
 )
@@ -62,11 +68,11 @@ func RequestHeaders() map[string]string {
 	return map[string]string{
 		"Accept":                 "application/json",
 		"Copilot-Integration-Id": "vscode-chat",
-		"Editor-Plugin-Version":  "copilot-chat/1.108.0",
-		"Editor-Version":         "vscode/1.108.0",
-		"OpenAI-Intent":          "conversation-panel",
-		"User-Agent":             "GitHubCopilotChat/1.108.0",
-		"X-GitHub-Api-Version":   "2025-04-01",
+		"Editor-Plugin-Version":  "copilot-chat/0.50.1",
+		"Editor-Version":         "vscode/1.122.1",
+		"OpenAI-Intent":          "conversation-agent",
+		"User-Agent":             "GitHubCopilotChat/0.50.1",
+		"X-GitHub-Api-Version":   "2026-06-01",
 		"X-Initiator":            "agent",
 		"X-Requested-With":       "XMLHttpRequest",
 	}
@@ -276,6 +282,10 @@ func (a *Auth) ExchangeForCopilotToken(ctx context.Context, githubAccessToken st
 	for key, value := range RequestHeaders() {
 		req.Header.Set(key, value)
 	}
+	// The token-exchange endpoint lives on api.github.com and, per captured VS
+	// Code Copilot traffic, still negotiates with the older API version even
+	// though the model endpoints use the newer one from RequestHeaders.
+	req.Header.Set("X-GitHub-Api-Version", tokenExchangeAPIVersion)
 
 	resp, err := a.client.Do(req)
 	if err != nil {

@@ -46,10 +46,18 @@ func NewOpenAICompatExecutor(provider string, cfg *config.Config) *OpenAICompatE
 	return &OpenAICompatExecutor{provider: provider, cfg: cfg}
 }
 
-func openAICompatUseNativeResponsesEndpoint(provider string, opts cliproxyexecutor.Options) bool {
-	return strings.EqualFold(strings.TrimSpace(provider), "copilot") &&
-		opts.Alt != "responses/compact" &&
-		strings.EqualFold(opts.SourceFormat.String(), "openai-response")
+// copilotModelShouldUseResponses determines whether a Copilot model should be
+// routed to the /responses endpoint instead of /chat/completions.
+// Convention: gpt-* models use /responses; all other Copilot models use /chat/completions.
+func copilotModelShouldUseResponses(provider, model string) bool {
+	if !strings.EqualFold(strings.TrimSpace(provider), "copilot") {
+		return false
+	}
+	base := strings.TrimSpace(model)
+	if idx := strings.Index(base, "("); idx > 0 {
+		base = strings.TrimSpace(base[:idx])
+	}
+	return strings.HasPrefix(strings.ToLower(base), "gpt-")
 }
 
 // Identifier implements cliproxyauth.ProviderExecutor.
@@ -107,12 +115,12 @@ func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *cliproxyauth.A
 	from := opts.SourceFormat
 	to := sdktranslator.FromString("openai")
 	endpoint := "/chat/completions"
-	if opts.Alt == "responses/compact" {
-		to = sdktranslator.FromString("openai-response")
-		endpoint = "/responses/compact"
-	} else if openAICompatUseNativeResponsesEndpoint(e.provider, opts) {
+	if copilotModelShouldUseResponses(e.provider, baseModel) {
 		to = sdktranslator.FromString("openai-response")
 		endpoint = "/responses"
+	} else if opts.Alt == "responses/compact" {
+		to = sdktranslator.FromString("openai-response")
+		endpoint = "/responses/compact"
 	}
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -138,6 +146,13 @@ func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *cliproxyauth.A
 	}
 
 	url := strings.TrimSuffix(baseURL, "/") + endpoint
+	if e.provider == "copilot" && !strings.Contains(baseURL, "127.0.0.1") && !strings.Contains(baseURL, "localhost") && !strings.Contains(baseURL, "::1") {
+		if copilotModelShouldUseResponses(e.provider, baseModel) {
+			url = "https://api.githubcopilot.com/responses"
+		} else {
+			url = "https://api.githubcopilot.com/chat/completions"
+		}
+	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(translated))
 	if err != nil {
 		return resp, err
@@ -227,6 +242,9 @@ func (e *OpenAICompatExecutor) executeImages(ctx context.Context, auth *cliproxy
 	}
 
 	url := strings.TrimSuffix(baseURL, "/") + endpointPath
+	if e.provider == "copilot" && !strings.Contains(baseURL, "127.0.0.1") && !strings.Contains(baseURL, "localhost") && !strings.Contains(baseURL, "::1") {
+		url = "https://api.githubcopilot.com" + endpointPath
+	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return resp, err
@@ -311,7 +329,7 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
 	from := opts.SourceFormat
 	to := sdktranslator.FromString("openai")
 	endpoint := "/chat/completions"
-	useNativeResponses := openAICompatUseNativeResponsesEndpoint(e.provider, opts)
+	useNativeResponses := copilotModelShouldUseResponses(e.provider, baseModel)
 	if useNativeResponses {
 		to = sdktranslator.FromString("openai-response")
 		endpoint = "/responses"
@@ -341,6 +359,13 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
 	}
 
 	url := strings.TrimSuffix(baseURL, "/") + endpoint
+	if e.provider == "copilot" && !strings.Contains(baseURL, "127.0.0.1") && !strings.Contains(baseURL, "localhost") && !strings.Contains(baseURL, "::1") {
+		if useNativeResponses {
+			url = "https://api.githubcopilot.com/responses"
+		} else {
+			url = "https://api.githubcopilot.com/chat/completions"
+		}
+	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(translated))
 	if err != nil {
 		return nil, err
@@ -408,6 +433,10 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
 			helps.AppendAPIResponseChunk(ctx, e.cfg, line)
 			if detail, ok := helps.ParseOpenAIStreamUsage(line); ok {
 				reporter.Publish(ctx, detail)
+			} else if useNativeResponses {
+				if detail, ok := helps.ParseResponsesStreamUsage(line); ok {
+					reporter.Publish(ctx, detail)
+				}
 			}
 			trimmedLine := bytes.TrimSpace(line)
 			if len(trimmedLine) == 0 {
@@ -490,6 +519,9 @@ func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *cl
 	}
 
 	url := strings.TrimSuffix(baseURL, "/") + endpointPath
+	if e.provider == "copilot" && !strings.Contains(baseURL, "127.0.0.1") && !strings.Contains(baseURL, "localhost") && !strings.Contains(baseURL, "::1") {
+		url = "https://api.githubcopilot.com" + endpointPath
+	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err

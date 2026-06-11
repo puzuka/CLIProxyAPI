@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/buildinfo"
+	log "github.com/sirupsen/logrus"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	apiHandlers "github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v7/sdk/auth"
@@ -305,6 +306,14 @@ func (h *Handler) persistLocked(c *gin.Context) bool {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
 		return false
 	}
+
+	// Reload config to ensure in-memory state matches persisted state.
+	if reloaded, err := config.LoadConfig(h.configFilePath); err == nil {
+		h.cfg = reloaded
+	} else {
+		log.WithError(err).Warn("failed to reload config after persisting")
+	}
+
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	return true
 }

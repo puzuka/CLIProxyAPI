@@ -21,6 +21,11 @@ func GetCopilotModels() []*ModelInfo {
 			ContextLength: 272000, MaxCompletionTokens: 128000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(128000),
 		},
 		{
+			ID: "gpt-5.2-codex", Object: "model", Created: created, OwnedBy: "github-copilot", Type: "copilot",
+			DisplayName: "Copilot GPT-5.2 Codex", Description: "GPT-5.2 Codex via GitHub Copilot",
+			ContextLength: 272000, MaxCompletionTokens: 128000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(128000),
+		},
+		{
 			ID: "gpt-5-mini", Object: "model", Created: created, OwnedBy: "github-copilot", Type: "copilot",
 			DisplayName: "Copilot GPT-5 Mini", Description: "GPT-5 mini via GitHub Copilot",
 			ContextLength: 272000, MaxCompletionTokens: 128000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(128000),
@@ -38,7 +43,12 @@ func GetCopilotModels() []*ModelInfo {
 		{
 			ID: "gemini-2.5-pro", Object: "model", Created: created, OwnedBy: "github-copilot", Type: "copilot",
 			DisplayName: "Copilot Gemini 2.5 Pro", Description: "Gemini 2.5 Pro via GitHub Copilot",
-			ContextLength: 1000000, MaxCompletionTokens: 64000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(64000),
+			ContextLength: 128000, MaxCompletionTokens: 64000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(64000),
+		},
+		{
+			ID: "gemini-3.1-pro-preview", Object: "model", Created: created, OwnedBy: "github-copilot", Type: "copilot",
+			DisplayName: "Copilot Gemini 3.1 Pro (Preview)", Description: "Gemini 3.1 Pro preview via GitHub Copilot",
+			ContextLength: 128000, MaxCompletionTokens: 64000, SupportedInputModalities: textModalities, SupportedOutputModalities: outputModalities, Thinking: thinking(64000),
 		},
 		{
 			ID: "grok-code-fast-1", Object: "model", Created: created, OwnedBy: "github-copilot", Type: "copilot",

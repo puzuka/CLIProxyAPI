@@ -87,6 +87,11 @@ func (h *Handler) TestAuthFileModel(c *gin.Context) {
 		if status <= 0 {
 			status = http.StatusInternalServerError
 		}
+		// Remap upstream 401/403 to 502 so the management UI does not
+		// interpret an upstream credential failure as a session expiry.
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			status = http.StatusBadGateway
+		}
 		message := "model test failed"
 		if errMsg.Error != nil {
 			message = errMsg.Error.Error()
@@ -216,5 +221,5 @@ func authFileShouldUseResponsesTest(auth *coreauth.Auth, model string) bool {
 
 func looksLikeCopilotResponsesOnlyModel(model string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(model))
-	return strings.HasPrefix(normalized, "gpt-") && strings.Contains(normalized, "-codex")
+	return strings.HasPrefix(normalized, "gpt-")
 }

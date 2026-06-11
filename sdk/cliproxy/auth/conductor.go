@@ -560,7 +560,7 @@ func (m *Manager) executionModelCandidates(auth *Auth, routeModel string) []stri
 			return []string{homeModel}
 		}
 	}
-	requestedModel := rewriteModelForAuth(routeModel, auth)
+	requestedModel := m.rewriteModelForAuthWithConfig(routeModel, auth)
 	requestedModel = m.applyOAuthModelAlias(auth, requestedModel)
 	if pool := m.resolveOpenAICompatUpstreamModelPool(auth, requestedModel); len(pool) > 0 {
 		if len(pool) == 1 {
@@ -577,7 +577,7 @@ func (m *Manager) executionModelCandidates(auth *Auth, routeModel string) []stri
 }
 
 func (m *Manager) selectionModelForAuth(auth *Auth, routeModel string) string {
-	requestedModel := rewriteModelForAuth(routeModel, auth)
+	requestedModel := m.rewriteModelForAuthWithConfig(routeModel, auth)
 	if strings.TrimSpace(requestedModel) == "" {
 		requestedModel = strings.TrimSpace(routeModel)
 	}
@@ -1406,6 +1406,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 				if se, ok := errors.AsType[cliproxyexecutor.StatusError](errExec); ok && se != nil {
 					result.Error.HTTPStatus = se.StatusCode()
 				}
+				if isRequestScopedExecError(errExec) {
+					result.Error.Code = requestScopedErrorCode
+				}
 				if ra := retryAfterFromError(errExec); ra != nil {
 					result.RetryAfter = ra
 				}
@@ -1850,11 +1853,47 @@ func publishSelectedAuthMetadata(meta map[string]any, authID string) {
 	}
 }
 
+// resolveEffectivePrefixForAuth returns the effective prefix for an auth:
+// per-auth prefix takes precedence, then provider-level prefix from config.
+func (m *Manager) resolveEffectivePrefixForAuth(auth *Auth) string {
+	if auth == nil {
+		return ""
+	}
+	if authPrefix := strings.TrimSpace(auth.Prefix); authPrefix != "" {
+		return authPrefix
+	}
+	cfg, _ := m.runtimeConfig.Load().(*internalconfig.Config)
+	if cfg == nil || cfg.ProviderModels == nil {
+		return ""
+	}
+	provider := strings.ToLower(strings.TrimSpace(auth.Provider))
+	if pm, ok := cfg.ProviderModels[provider]; ok {
+		return strings.TrimSpace(pm.Prefix)
+	}
+	return ""
+}
+
 func rewriteModelForAuth(model string, auth *Auth) string {
 	if auth == nil || model == "" {
 		return model
 	}
 	prefix := strings.TrimSpace(auth.Prefix)
+	if prefix == "" {
+		return model
+	}
+	needle := prefix + "/"
+	if !strings.HasPrefix(model, needle) {
+		return model
+	}
+	return strings.TrimPrefix(model, needle)
+}
+
+// rewriteModelForAuthWithConfig strips provider-level or per-auth prefix from the model name.
+func (m *Manager) rewriteModelForAuthWithConfig(model string, auth *Auth) string {
+	if auth == nil || model == "" {
+		return model
+	}
+	prefix := m.resolveEffectivePrefixForAuth(auth)
 	if prefix == "" {
 		return model
 	}
@@ -2301,7 +2340,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 			}
 		} else {
 			if result.Model != "" {
-				if !isRequestInvalidResultError(result.Error) {
+				if !isRequestScopedNotFoundResultError(result.Error) {
 					disableCooling := quotaCooldownDisabledForAuth(auth)
 					state := ensureModelState(auth, result.Model)
 					state.Unavailable = true
@@ -2730,10 +2769,32 @@ func isRequestScopedNotFoundMessage(message string) bool {
 }
 
 func isRequestScopedNotFoundResultError(err *Error) bool {
-	if err == nil || statusCodeFromResult(err) != http.StatusNotFound {
+	if err == nil {
+		return false
+	}
+	if err.Code == requestScopedErrorCode {
+		return true
+	}
+	if statusCodeFromResult(err) != http.StatusNotFound {
 		return false
 	}
 	return isRequestScopedNotFoundMessage(err.Message)
+}
+
+// requestScopedErrorCode tags Result errors whose executor flagged them as
+// scoped to a single request (cliproxyexecutor.RequestScopedError), e.g. an
+// async video job retrieve for an ID unknown to the selected credential.
+// MarkResult skips auth/model state penalties for such errors.
+const requestScopedErrorCode = "request_scoped"
+
+func isRequestScopedExecError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if rse, ok := errors.AsType[cliproxyexecutor.RequestScopedError](err); ok && rse != nil {
+		return rse.RequestScoped()
+	}
+	return false
 }
 
 // isRequestInvalidError returns true if the error represents a client request
@@ -2749,32 +2810,21 @@ func isRequestInvalidError(err error) bool {
 	if isModelSupportError(err) {
 		return false
 	}
-	return isRequestInvalidStatusMessage(statusCodeFromError(err), err.Error())
-}
-
-func isRequestInvalidResultError(err *Error) bool {
-	if err == nil {
-		return false
-	}
-	if isModelSupportResultError(err) {
-		return false
-	}
-	return isRequestInvalidStatusMessage(statusCodeFromResult(err), err.Message)
-}
-
-func isRequestInvalidStatusMessage(status int, message string) bool {
+	status := statusCodeFromError(err)
 	switch status {
 	case http.StatusBadRequest:
-		return strings.Contains(message, "invalid_request_error") ||
-			strings.Contains(message, "INVALID_ARGUMENT") ||
-			strings.Contains(message, "FAILED_PRECONDITION")
+		msg := err.Error()
+		return strings.Contains(msg, "invalid_request_error") ||
+			strings.Contains(msg, "INVALID_ARGUMENT") ||
+			strings.Contains(msg, "FAILED_PRECONDITION")
 	case http.StatusNotFound:
-		return isRequestScopedNotFoundMessage(message)
+		return isRequestScopedNotFoundMessage(err.Error())
 	case http.StatusUnprocessableEntity:
 		return true
 	case http.StatusInternalServerError:
-		return strings.Contains(message, "\"status\":\"UNKNOWN\"") ||
-			strings.Contains(message, "\"status\": \"UNKNOWN\"")
+		msg := err.Error()
+		return strings.Contains(msg, "\"status\":\"UNKNOWN\"") ||
+			strings.Contains(msg, "\"status\": \"UNKNOWN\"")
 	default:
 		return false
 	}
@@ -2784,7 +2834,7 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 	if auth == nil {
 		return
 	}
-	if isRequestInvalidResultError(resultErr) {
+	if isRequestScopedNotFoundResultError(resultErr) {
 		return
 	}
 	disableCooling := quotaCooldownDisabledForAuth(auth)

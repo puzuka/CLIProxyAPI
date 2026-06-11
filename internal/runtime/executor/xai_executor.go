@@ -188,6 +188,12 @@ func (e *XAIExecutor) executeImages(ctx context.Context, auth *cliproxyauth.Auth
 		endpointPath = xaiDefaultImageEndpointPath
 	}
 
+	// Image endpoints bypass the Responses pipeline, so usage must be reported
+	// here. Publishing one record per request also counts the API call on the
+	// usage-analytics page even when the response carries no token usage.
+	reporter := helps.NewUsageReporter(ctx, e.Identifier(), req.Model, auth)
+	defer reporter.TrackFailure(ctx, &err)
+
 	url := strings.TrimSuffix(baseURL, "/") + endpointPath
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(req.Payload))
 	if err != nil {
@@ -221,6 +227,7 @@ func (e *XAIExecutor) executeImages(ctx context.Context, auth *cliproxyauth.Auth
 		return resp, statusErr{code: httpResp.StatusCode, msg: string(data)}
 	}
 
+	reporter.Publish(ctx, helps.ParseOpenAIUsage(data))
 	return cliproxyexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
 }
 
@@ -244,6 +251,14 @@ func (e *XAIExecutor) executeVideos(ctx context.Context, auth *cliproxyauth.Auth
 			body = nil
 		}
 	}
+	// Video endpoints bypass the Responses pipeline. Generation is asynchronous:
+	// the POST creates a job (usually no tokens yet) while the GET retrieve
+	// returns the finished job, which carries usage once processing completes.
+	// Publishing on every call both counts the API call and records tokens as
+	// soon as the upstream response includes a usage object.
+	reporter := helps.NewUsageReporter(ctx, e.Identifier(), req.Model, auth)
+	defer reporter.TrackFailure(ctx, &err)
+
 	requestURL := strings.TrimSuffix(baseURL, "/") + endpointPath
 	httpReq, err := http.NewRequestWithContext(ctx, method, requestURL, body)
 	if err != nil {
@@ -283,11 +298,25 @@ func (e *XAIExecutor) executeVideos(ctx context.Context, auth *cliproxyauth.Auth
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), data))
-		return resp, statusErr{code: httpResp.StatusCode, msg: string(data)}
+		sErr := statusErr{code: httpResp.StatusCode, msg: string(data)}
+		// A failed job retrieve (GET by request_id) only proves the ID is
+		// malformed or unknown to the selected credential; it must not mark
+		// the video model unavailable on the auth.
+		if method == http.MethodGet && (httpResp.StatusCode == http.StatusNotFound || httpResp.StatusCode == http.StatusBadRequest) {
+			return resp, requestScopedStatusErr{sErr}
+		}
+		return resp, sErr
 	}
 
+	reporter.Publish(ctx, helps.ParseOpenAIUsage(data))
 	return cliproxyexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
 }
+
+// requestScopedStatusErr wraps statusErr to flag the failure as scoped to a
+// single request (see cliproxyexecutor.RequestScopedError).
+type requestScopedStatusErr struct{ statusErr }
+
+func (e requestScopedStatusErr) RequestScoped() bool { return true }
 
 func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
 	token, baseURL := xaiCreds(auth)

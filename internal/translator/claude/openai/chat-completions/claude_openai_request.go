@@ -284,12 +284,14 @@ func ConvertOpenAIRequestToClaude(modelName string, inputRawJSON []byte, stream 
 				anthropicTool, _ = sjson.SetBytes(anthropicTool, "name", function.Get("name").String())
 				anthropicTool, _ = sjson.SetBytes(anthropicTool, "description", function.Get("description").String())
 
-				// Convert parameters schema for the tool
+				// Convert parameters schema for the tool; always set input_schema to a valid object.
+				var rawParams gjson.Result
 				if parameters := function.Get("parameters"); parameters.Exists() {
-					anthropicTool, _ = sjson.SetRawBytes(anthropicTool, "input_schema", []byte(parameters.Raw))
+					rawParams = parameters
 				} else if parameters := function.Get("parametersJsonSchema"); parameters.Exists() {
-					anthropicTool, _ = sjson.SetRawBytes(anthropicTool, "input_schema", []byte(parameters.Raw))
+					rawParams = parameters
 				}
+				anthropicTool, _ = sjson.SetRawBytes(anthropicTool, "input_schema", normalizeToolInputSchema(rawParams))
 
 				out, _ = sjson.SetRawBytes(out, "tools.-1", anthropicTool)
 				hasAnthropicTools = true
@@ -435,4 +437,32 @@ func convertOpenAIToolResultContent(content gjson.Result) (string, bool) {
 	}
 
 	return content.Raw, false
+}
+
+// normalizeToolInputSchema returns a valid Claude input_schema from OpenAI tool parameters.
+// Handles null, missing, or malformed schemas; also removes null array fields (e.g. "required": null)
+// that would fail Claude API schema validation with "null is not of type 'array'".
+func normalizeToolInputSchema(parameters gjson.Result) []byte {
+	raw := strings.TrimSpace(parameters.Raw)
+	if raw == "" || raw == "null" || !gjson.Valid(raw) {
+		return []byte(`{"type":"object","properties":{}}`)
+	}
+	result := gjson.Parse(raw)
+	if !result.IsObject() {
+		return []byte(`{"type":"object","properties":{}}`)
+	}
+	schema := []byte(raw)
+	schemaType := result.Get("type").String()
+	if schemaType == "" {
+		schema, _ = sjson.SetBytes(schema, "type", "object")
+		schemaType = "object"
+	}
+	if schemaType == "object" && !result.Get("properties").Exists() {
+		schema, _ = sjson.SetRawBytes(schema, "properties", []byte(`{}`))
+	}
+	// Remove null array fields that fail Claude API validation
+	if req := result.Get("required"); req.Exists() && req.Type == gjson.Null {
+		schema, _ = sjson.DeleteBytes(schema, "required")
+	}
+	return schema
 }

@@ -116,6 +116,36 @@ func TestConvertOpenAIRequestToAntigravity_VideoBase64InVideoUrlString(t *testin
 	}
 }
 
+func TestConvertOpenAIRequestToAntigravity_VideoURLYouTubeLink(t *testing.T) {
+	inputJSON := []byte(`{
+		"model": "gemini-3.5-flash",
+		"messages": [
+			{
+				"role": "user",
+				"content": [
+					{"type": "text", "text": "Mô tả video"},
+					{"type": "video_url", "video_url": {"url": "https://youtu.be/R2_joUqbbAQ?si=test"}}
+				]
+			}
+		]
+	}`)
+
+	output := ConvertOpenAIRequestToAntigravity("gemini-3.5-flash", inputJSON, false)
+
+	parts := gjson.GetBytes(output, "request.contents.0.parts").Array()
+	if len(parts) != 2 {
+		t.Fatalf("Expected 2 parts, got %d", len(parts))
+	}
+
+	if got := parts[1].Get("fileData.fileUri").String(); got != "https://www.youtube.com/watch?v=R2_joUqbbAQ" {
+		t.Fatalf("Expected canonical YouTube URL, got %q", got)
+	}
+
+	if got := parts[1].Get("fileData.mimeType").String(); got != "video/*" {
+		t.Fatalf("Expected fileData mimeType video/*, got %q", got)
+	}
+}
+
 func TestConvertOpenAIRequestToAntigravity_VideoBase64IgnoresMalformedURLsAndParsesParams(t *testing.T) {
 	inputJSON := []byte(`{
 		"model": "gemini-3.5-flash",

@@ -174,10 +174,10 @@ func MergeCopilotDynamicWithStaticMetadata(dynamicModels, staticModels []*ModelI
 			if len(dm.SupportedEndpoints) > 0 {
 				merged.SupportedEndpoints = append([]string(nil), dm.SupportedEndpoints...)
 			}
-			if merged.ContextLength == 0 {
+			if dm.ContextLength > 0 {
 				merged.ContextLength = dm.ContextLength
 			}
-			if merged.MaxCompletionTokens == 0 {
+			if dm.MaxCompletionTokens > 0 {
 				merged.MaxCompletionTokens = dm.MaxCompletionTokens
 			}
 			result = append(result, merged)

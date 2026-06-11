@@ -44,6 +44,23 @@ const (
 	blockReasonOther
 )
 
+// String returns a short, log-friendly label for the block reason. It is used
+// when diagnosing why every candidate auth was rejected for a model.
+func (r blockReason) String() string {
+	switch r {
+	case blockReasonNone:
+		return "available"
+	case blockReasonCooldown:
+		return "cooldown(quota)"
+	case blockReasonDisabled:
+		return "disabled"
+	case blockReasonOther:
+		return "blocked(auth/policy)"
+	default:
+		return "unknown"
+	}
+}
+
 type modelCooldownError struct {
 	model    string
 	resetIn  time.Duration
@@ -217,7 +234,7 @@ func collectAvailableByPriority(auths []*Auth, model string, now time.Time) (ava
 	return available, cooldownCount, earliest
 }
 
-func getAvailableAuths(auths []*Auth, provider, model string, now time.Time) ([]*Auth, error) {
+func getAvailableAuths(ctx context.Context, auths []*Auth, provider, model string, now time.Time) ([]*Auth, error) {
 	if len(auths) == 0 {
 		return nil, &Error{Code: "auth_not_found", Message: "no auth candidates"}
 	}
@@ -235,6 +252,7 @@ func getAvailableAuths(auths []*Auth, provider, model string, now time.Time) ([]
 			}
 			return nil, newModelCooldownError(model, providerForError, resetIn)
 		}
+		logAuthUnavailable(ctx, auths, provider, model, now, cooldownCount)
 		return nil, &Error{Code: "auth_unavailable", Message: "no auth available"}
 	}
 
@@ -254,6 +272,46 @@ func getAvailableAuths(auths []*Auth, provider, model string, now time.Time) ([]
 	return available, nil
 }
 
+// logAuthUnavailable emits a per-auth breakdown explaining why no candidate
+// could serve the model. It runs only on the auth_unavailable error path (every
+// auth blocked, but not all by quota cooldown), so the cost is paid only when a
+// request actually fails. The breakdown distinguishes a hard auth/policy block
+// (e.g. upstream 401/403 setting Unavailable without quota) from a transient
+// quota cooldown, which otherwise look identical to the caller.
+func logAuthUnavailable(ctx context.Context, auths []*Auth, provider, model string, now time.Time, cooldownCount int) {
+	counts := make(map[blockReason]int, 4)
+	details := make([]string, 0, len(auths))
+	for _, candidate := range auths {
+		blocked, reason, next := isAuthBlockedForModel(candidate, model, now)
+		if !blocked {
+			reason = blockReasonNone
+		}
+		counts[reason]++
+		id := "?"
+		if candidate != nil {
+			id = candidate.ID
+		}
+		entry := id + "=" + reason.String()
+		if !next.IsZero() {
+			retryIn := next.Sub(now)
+			if retryIn < 0 {
+				retryIn = 0
+			}
+			entry += "(retry_in=" + retryIn.Round(time.Second).String() + ")"
+		}
+		details = append(details, entry)
+	}
+	selectorLogEntry(ctx).WithFields(log.Fields{
+		"provider":       provider,
+		"model":          model,
+		"total":          len(auths),
+		"cooldown":       cooldownCount,
+		"auth_blocked":   counts[blockReasonOther],
+		"disabled":       counts[blockReasonDisabled],
+		"auth_breakdown": strings.Join(details, ", "),
+	}).Warn("auth_unavailable: all candidate auths blocked for model")
+}
+
 // Pick selects the next available auth for the provider in a round-robin manner.
 // For gemini-cli virtual auths (identified by the gemini_virtual_parent attribute),
 // a two-level round-robin is used: first cycling across credential groups (parent
@@ -261,7 +319,7 @@ func getAvailableAuths(auths []*Auth, provider, model string, now time.Time) ([]
 func (s *RoundRobinSelector) Pick(ctx context.Context, provider, model string, opts cliproxyexecutor.Options, auths []*Auth) (*Auth, error) {
 	_ = opts
 	now := time.Now()
-	available, err := getAvailableAuths(auths, provider, model, now)
+	available, err := getAvailableAuths(ctx, auths, provider, model, now)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +418,7 @@ func groupByVirtualParent(auths []*Auth) (map[string][]*Auth, []string) {
 func (s *FillFirstSelector) Pick(ctx context.Context, provider, model string, opts cliproxyexecutor.Options, auths []*Auth) (*Auth, error) {
 	_ = opts
 	now := time.Now()
-	available, err := getAvailableAuths(auths, provider, model, now)
+	available, err := getAvailableAuths(ctx, auths, provider, model, now)
 	if err != nil {
 		return nil, err
 	}
@@ -490,7 +548,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 	}
 
 	now := time.Now()
-	available, err := getAvailableAuths(auths, provider, model, now)
+	available, err := getAvailableAuths(ctx, auths, provider, model, now)
 	if err != nil {
 		return nil, err
 	}

@@ -338,12 +338,12 @@
     }
   }
 
-  function stat(label, value, hint) {
-    return '<div class="stat"><span>' + escapeHtml(label) + '</span><strong>' +
-      escapeHtml(value) + '</strong><small>' + escapeHtml(hint || '') + '</small></div>';
-  }
+    function stat(label, value, hint) {
+      return '<div class="stat"><span>' + escapeHtml(label) + '</span><strong>' +
+        escapeHtml(value) + '</strong><small>' + escapeHtml(hint || '') + '</small></div>';
+    }
 
-  function renderChart(snapshot) {
+    function renderChart(snapshot) {
     var series = snapshot && snapshot.series ? snapshot.series : [];
     if (!series.length) return '<div class="empty">No usage in this period</div>';
     var metric = state.chartMetric === 'cost' ? 'cost' : 'tokens';
@@ -949,11 +949,16 @@
     ].join('');
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', isPageMode ? mountUsagePage : mountManagementMenuExtension, { once: true });
-  } else if (isPageMode) {
-    mountUsagePage();
-  } else {
-    mountManagementMenuExtension();
-  }
+    function mountDefaultExtensions() {
+      mountManagementMenuExtension();
+      mountUsagePortalQuotaExtension();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', isPageMode ? mountUsagePage : mountDefaultExtensions, { once: true });
+    } else if (isPageMode) {
+      mountUsagePage();
+    } else {
+      mountDefaultExtensions();
+    }
 })();

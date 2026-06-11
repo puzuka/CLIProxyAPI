@@ -248,7 +248,7 @@ func GetStaticModelDefinitionsByChannel(channel string) []*ModelInfo {
 	case "xai", "x-ai", "grok":
 		return GetXAIModels()
 	case "copilot", "github-copilot", "github":
-		return GetCopilotModels()
+		return append(GetCopilotModels(), GetCopilotEmbeddingModels()...)
 	case "kiro":
 		return GetKiroModels()
 	default:
@@ -275,6 +275,7 @@ func LookupStaticModelInfo(modelID string) *ModelInfo {
 		data.Antigravity,
 		data.XAI,
 		GetCopilotModels(),
+		GetCopilotEmbeddingModels(),
 	}
 	for _, models := range allModels {
 		for _, m := range models {

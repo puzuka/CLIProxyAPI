@@ -9,9 +9,19 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/apikeypolicy"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/usageportal"
 )
+
+type usagePortalDataResponse struct {
+	usageportal.Snapshot
+	KeyMetadata     config.APIKeyMetadata    `json:"key_metadata"`
+	KeyStatus       string                   `json:"key_status"`
+	KeyStatusReason string                   `json:"key_status_reason,omitempty"`
+	QuotaStatus     apikeypolicy.QuotaStatus `json:"quota_status"`
+	QuotaError      string                   `json:"quota_error,omitempty"`
+}
 
 func (s *Server) applyUsagePortalConfig(cfg *config.Config) {
 	if cfg == nil {
@@ -77,9 +87,72 @@ func (s *Server) getUsagePortalData(c *gin.Context) {
 		return
 	}
 
+	now := time.Now()
 	windowDays := usagePortalWindowDays(c.Query("window"))
-	snapshot := usageportal.SnapshotForKey(principal, windowDays, true, time.Now())
-	c.JSON(http.StatusOK, snapshot)
+	snapshot := usageportal.SnapshotForKey(principal, windowDays, true, now)
+	metadata := config.APIKeyMetadata{}
+	if s != nil && s.cfg != nil {
+		metadata = config.NormalizeAPIKeyMetadata(s.cfg.APIKeyMetadata[config.APIKeyID(principal)])
+	}
+	keyStatus, keyStatusReason := metadata.EffectiveStatus(now)
+	quotaStatus, quotaErr := apikeypolicy.StatusForAPIKey(principal, metadata, now)
+	reconcileQuotaStatusWithVisibleUsage(&quotaStatus, snapshot)
+	response := usagePortalDataResponse{
+		Snapshot:        snapshot,
+		KeyMetadata:     metadata,
+		KeyStatus:       keyStatus,
+		KeyStatusReason: keyStatusReason,
+		QuotaStatus:     quotaStatus,
+	}
+	if quotaErr != nil {
+		response.QuotaError = quotaErr.Error()
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func reconcileQuotaStatusWithVisibleUsage(status *apikeypolicy.QuotaStatus, snapshot usageportal.Snapshot) {
+	if status == nil {
+		return
+	}
+	if status.Period != config.APIKeyQuotaPeriodOneTime && !(status.Period == config.APIKeyQuotaPeriodDaily && snapshot.WindowDays == 1) {
+		return
+	}
+	visibleTokens := snapshot.Totals.Tokens.TotalTokens
+	if visibleTokens > status.TokenQuota.Used {
+		status.TokenQuota.Used = visibleTokens
+	}
+	if snapshot.Totals.CostUSD > status.USDQuota.Used {
+		status.USDQuota.Used = snapshot.Totals.CostUSD
+	}
+	if snapshot.Totals.Requests > status.Requests {
+		status.Requests = snapshot.Totals.Requests
+	}
+	recalculateQuotaStatus(status)
+}
+
+func recalculateQuotaStatus(status *apikeypolicy.QuotaStatus) {
+	status.ExceededMetrics = nil
+	if !status.TokenQuota.Unlimited && status.TokenQuota.Limit > 0 {
+		status.TokenQuota.Remaining = status.TokenQuota.Limit - status.TokenQuota.Used
+		if status.TokenQuota.Remaining < 0 {
+			status.TokenQuota.Remaining = 0
+		}
+		status.TokenQuota.Exceeded = status.TokenQuota.Used >= status.TokenQuota.Limit
+		if status.TokenQuota.Exceeded {
+			status.ExceededMetrics = append(status.ExceededMetrics, "tokens")
+		}
+	}
+	if !status.USDQuota.Unlimited && status.USDQuota.Limit > 0 {
+		status.USDQuota.Remaining = status.USDQuota.Limit - status.USDQuota.Used
+		if status.USDQuota.Remaining < 0 {
+			status.USDQuota.Remaining = 0
+		}
+		status.USDQuota.Exceeded = status.USDQuota.Used >= status.USDQuota.Limit
+		if status.USDQuota.Exceeded {
+			status.ExceededMetrics = append(status.ExceededMetrics, "usd")
+		}
+	}
+	status.Blocked = len(status.ExceededMetrics) > 0
 }
 
 func (s *Server) authenticateUsagePortalKey(c *gin.Context, apiKey string) (string, bool, int, string) {

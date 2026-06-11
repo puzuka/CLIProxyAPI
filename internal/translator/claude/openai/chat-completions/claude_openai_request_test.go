@@ -243,3 +243,35 @@ func TestConvertOpenAIRequestToClaude_SystemOnlyInputKeepsFallbackUserMessage(t 
 		t.Fatalf("Expected fallback text %q, got %q", "", got)
 	}
 }
+
+func TestNormalizeToolInputSchema(t *testing.T) {
+	cases := []struct {
+		name     string
+		raw      string
+		wantType string
+		wantReq  bool // whether "required" field should be present
+	}{
+		{"null parameters", "null", "object", false},
+		{"empty string", "", "object", false},
+		{"valid schema no required", `{"type":"object","properties":{}}`, "object", false},
+		{"required null stripped", `{"type":"object","properties":{},"required":null}`, "object", false},
+		{"required array kept", `{"type":"object","properties":{},"required":["a"]}`, "object", true},
+		{"missing type added", `{"properties":{"x":{}}}`, "object", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var r gjson.Result
+			if tc.raw != "" {
+				r = gjson.Parse(tc.raw)
+			}
+			got := gjson.ParseBytes(normalizeToolInputSchema(r))
+			if got.Get("type").String() != tc.wantType {
+				t.Errorf("type = %q, want %q", got.Get("type").String(), tc.wantType)
+			}
+			hasReq := got.Get("required").Exists() && got.Get("required").Type != gjson.Null
+			if hasReq != tc.wantReq {
+				t.Errorf("required present = %v, want %v (raw: %s)", hasReq, tc.wantReq, got.Raw)
+			}
+		})
+	}
+}

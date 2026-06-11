@@ -200,6 +200,55 @@ func TestXAIVideosNativeRejectsInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestNormalizeXAIVideosNativeImages(t *testing.T) {
+	rawJSON := []byte(`{"model":"grok-imagine-video","prompt":"animate","image":"data:image/jpeg;base64,AAAA","reference_images":["u1",{"url":"u2"}]}`)
+
+	out := normalizeXAIVideosNativeImages(rawJSON)
+
+	if got := gjson.GetBytes(out, "image.url").String(); got != "data:image/jpeg;base64,AAAA" {
+		t.Fatalf("image.url = %q, want data URL", got)
+	}
+	if gjson.GetBytes(out, "image").Type == gjson.String {
+		t.Fatalf("image should be an object, got string: %s", string(out))
+	}
+	if got := gjson.GetBytes(out, "reference_images.0.url").String(); got != "u1" {
+		t.Fatalf("reference_images.0.url = %q, want u1", got)
+	}
+	if got := gjson.GetBytes(out, "reference_images.1.url").String(); got != "u2" {
+		t.Fatalf("reference_images.1.url = %q, want u2", got)
+	}
+}
+
+func TestNormalizeXAIVideosNativeImagesLeavesObjectImage(t *testing.T) {
+	rawJSON := []byte(`{"prompt":"animate","image":{"url":"https://example.com/a.png"}}`)
+
+	out := normalizeXAIVideosNativeImages(rawJSON)
+
+	if got := gjson.GetBytes(out, "image.url").String(); got != "https://example.com/a.png" {
+		t.Fatalf("image.url = %q, want unchanged", got)
+	}
+}
+
+func TestXAIVideosRetrieveRejectsBareVideoPrefix(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := &OpenAIAPIHandler{}
+
+	// "video_" with nothing after it strips to empty and must be rejected.
+	resp := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(resp)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/videos/video_", nil)
+	c.Params = gin.Params{{Key: "request_id", Value: "video_"}}
+
+	handler.XAIVideosRetrieve(c)
+
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d: %s", resp.Code, http.StatusBadRequest, resp.Body.String())
+	}
+	if got := gjson.GetBytes(resp.Body.Bytes(), "error.message").String(); !strings.Contains(got, "request_id is required") {
+		t.Fatalf("error message = %q, want request_id required", got)
+	}
+}
+
 func TestVideosCreateFormRequest(t *testing.T) {
 	rawJSON, err := videosCreateRequestFromFormContext("model=grok-imagine-video&prompt=make+a+video&seconds=4&size=720x1280&input_reference%5Bimage_url%5D=https%3A%2F%2Fexample.com%2Fa.png")
 	if err != nil {

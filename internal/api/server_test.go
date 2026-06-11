@@ -241,6 +241,9 @@ func TestManagementControlPanelServesBundledUsageAnalyticsExtension(t *testing.T
 	if strings.Contains(body, "usage_analytics.title") {
 		t.Fatalf("bundled management html still contains React usage analytics route copy")
 	}
+	if !containsAll(body, "Total tokens quota", "Type token:", "quota_status", "Used", "Remaining", "Limit") {
+		t.Fatalf("bundled management html missing native usage portal quota card")
+	}
 }
 
 func TestManagementControlPanelServesUsageAnalyticsExtensionScript(t *testing.T) {

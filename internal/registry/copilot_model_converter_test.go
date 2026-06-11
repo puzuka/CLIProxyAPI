@@ -64,3 +64,33 @@ func TestMergeCopilotDynamicWithStaticMetadataDoesNotAppendFallbacks(t *testing.
 		t.Fatalf("static overlap display = %q, want Static Overlap", displayByID["static-overlap"])
 	}
 }
+
+func TestMergeCopilotDynamicWithStaticMetadataPrioritizesDynamicLimits(t *testing.T) {
+	dynamic := []*ModelInfo{
+		{
+			ID:                  "gemini-3.1-pro-preview",
+			ContextLength:       128000,
+			MaxCompletionTokens: 64000,
+		},
+	}
+	static := []*ModelInfo{
+		{
+			ID:                  "gemini-3.1-pro-preview",
+			ContextLength:       1000000,
+			MaxCompletionTokens: 16000,
+		},
+	}
+
+	got := MergeCopilotDynamicWithStaticMetadata(dynamic, static)
+	if len(got) != 1 {
+		t.Fatalf("merged %d models, want 1", len(got))
+	}
+
+	model := got[0]
+	if model.ContextLength != 128000 {
+		t.Errorf("ContextLength = %d, want 128000", model.ContextLength)
+	}
+	if model.MaxCompletionTokens != 64000 {
+		t.Errorf("MaxCompletionTokens = %d, want 64000", model.MaxCompletionTokens)
+	}
+}

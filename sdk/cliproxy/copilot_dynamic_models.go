@@ -35,7 +35,6 @@ var copilotModelProbeSlots = make(chan struct{}, 8)
 // copilotLastProbe tracks the last probe time per auth ID for TTL throttling.
 var copilotLastProbe sync.Map
 
-
 // refreshCopilotDynamicModels schedules an asynchronous fetch of the live
 // Copilot model list for the given auth and re-registers only models that pass
 // a live endpoint-specific probe. Copilot /models can over-report account access,
@@ -90,15 +89,27 @@ func (s *Service) refreshCopilotDynamicModels(a *coreauth.Auth, excluded []strin
 			log.Debugf("copilot: ListModels failed for %s: %v", authID, err)
 			return
 		}
-		converted := registry.ConvertCopilotAPIModels(toCopilotRegistryModels(apiModels))
-		if len(converted) == 0 {
+		registryAPIModels := toCopilotRegistryModels(apiModels)
+		if len(registryAPIModels) == 0 {
 			copilotLastProbe.Delete(authID)
 			return
 		}
+		converted := registry.ConvertCopilotAPIModels(registryAPIModels)
 		merged := registry.MergeCopilotDynamicWithStaticMetadata(converted, registry.GetCopilotModels())
 		merged = applyExcludedModels(merged, excludedCopy)
 		verified := verifyCopilotCallableModels(authSvc, authID, endpoint, token, merged)
 
+		embeddingAPIModels := registry.ConvertCopilotEmbeddingAPIModels(registryAPIModels)
+		mergedEmbeddings := registry.MergeCopilotEmbeddingModels(registry.GetCopilotEmbeddingModels(), embeddingAPIModels)
+		mergedEmbeddings = applyExcludedModels(mergedEmbeddings, excludedCopy)
+
+		verified = append(verified, mergedEmbeddings...)
+
+		// Apply provider prefix to models before registration.
+		effectivePrefix := s.resolveEffectivePrefix("", provider)
+		if effectivePrefix != "" {
+			verified = applyModelPrefixes(verified, effectivePrefix, s.cfg != nil && s.cfg.ForceModelPrefix, provider)
+		}
 		GlobalModelRegistry().RegisterClient(authID, provider, verified)
 		if s.coreManager != nil {
 			s.coreManager.ReconcileRegistryModelStates(context.Background(), authID)
@@ -112,11 +123,20 @@ func verifyCopilotCallableModels(authSvc *copilotauth.Auth, authID, endpoint, to
 	if authSvc == nil || len(models) == 0 {
 		return nil
 	}
+	staticModels := registry.GetCopilotModels()
+	staticMap := make(map[string]bool, len(staticModels))
+	for _, m := range staticModels {
+		if m != nil {
+			staticMap[strings.ToLower(strings.TrimSpace(m.ID))] = true
+		}
+	}
+
 	verified := make([]*registry.ModelInfo, 0, len(models))
 	for _, model := range models {
 		if model == nil || strings.TrimSpace(model.ID) == "" {
 			continue
 		}
+		isStatic := staticMap[strings.ToLower(strings.TrimSpace(model.ID))]
 		ctx, cancel := context.WithTimeout(context.Background(), copilotModelProbeTimeout)
 		if !acquireCopilotModelProbeSlot(ctx) {
 			cancel()
@@ -128,6 +148,10 @@ func verifyCopilotCallableModels(authSvc *copilotauth.Auth, authID, endpoint, to
 		cancel()
 		if err != nil {
 			log.Debugf("copilot: model probe failed for %s/%s: %v", authID, model.ID, err)
+			if isStatic {
+				log.Warnf("copilot: static model %s probe failed, but keeping it due to transient error/timeout: %v", model.ID, err)
+				verified = append(verified, model)
+			}
 			continue
 		}
 		if result != nil && result.Callable {
@@ -136,10 +160,19 @@ func verifyCopilotCallableModels(authSvc *copilotauth.Auth, authID, endpoint, to
 		}
 		if result == nil {
 			log.Debugf("copilot: model probe returned no result for %s/%s", authID, model.ID)
+			if isStatic {
+				log.Warnf("copilot: static model %s probe returned nil result, keeping it as fallback", model.ID)
+				verified = append(verified, model)
+			}
 			continue
 		}
 		if result.ModelNotSupported {
 			log.Debugf("copilot: skipping unsupported model %s for %s after live probe: status=%d code=%s message=%s", model.ID, authID, result.StatusCode, result.ErrorCode, result.ErrorMessage)
+			continue
+		}
+		if isStatic {
+			log.Warnf("copilot: static model %s probe returned status %d (code=%s message=%s), but keeping it due to transient error/status", model.ID, result.StatusCode, result.ErrorCode, result.ErrorMessage)
+			verified = append(verified, model)
 			continue
 		}
 		log.Debugf("copilot: skipping non-callable model %s for %s after live probe: status=%d code=%s message=%s", model.ID, authID, result.StatusCode, result.ErrorCode, result.ErrorMessage)

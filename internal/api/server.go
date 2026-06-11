@@ -390,6 +390,7 @@ func (s *Server) setupRoutes() {
 	{
 		v1.GET("/models", s.unifiedModelsHandler(openaiHandlers, claudeCodeHandlers))
 		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
+		v1.POST("/embeddings", openaiHandlers.Embeddings)
 		v1.POST("/completions", openaiHandlers.Completions)
 		v1.POST("/images/generations", openaiHandlers.ImagesGenerations)
 		v1.POST("/images/edits", openaiHandlers.ImagesEdits)
@@ -705,6 +706,8 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.GET("/auth-files", s.mgmt.ListAuthFiles)
 		mgmt.GET("/auth-files/models", s.mgmt.GetAuthFileModels)
 		mgmt.PATCH("/auth-files/models", s.mgmt.PatchAuthFileModels)
+		mgmt.GET("/auth-files/provider-models", s.mgmt.GetProviderModels)
+		mgmt.PATCH("/auth-files/provider-models", s.mgmt.PatchProviderModels)
 		mgmt.POST("/auth-files/test-model", s.mgmt.TestAuthFileModel)
 		mgmt.GET("/model-definitions/:channel", s.mgmt.GetStaticModelDefinitions)
 		mgmt.GET("/auth-files/download", s.mgmt.DownloadAuthFile)

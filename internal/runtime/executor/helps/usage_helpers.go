@@ -502,6 +502,24 @@ func parseOpenAIStyleUsageNode(usageNode gjson.Result) usage.Detail {
 }
 
 func ParseOpenAIStreamUsage(line []byte) (usage.Detail, bool) {
+	return parseOpenAIStreamUsageInner(line)
+}
+
+// ParseResponsesStreamUsage extracts usage from a Responses API streaming
+// event where usage lives at "response.usage" instead of top-level "usage".
+func ParseResponsesStreamUsage(line []byte) (usage.Detail, bool) {
+	payload := jsonPayload(line)
+	if len(payload) == 0 || !gjson.ValidBytes(payload) {
+		return usage.Detail{}, false
+	}
+	usageNode := gjson.GetBytes(payload, "response.usage")
+	if !hasOpenAIStyleUsageTokenFields(usageNode) {
+		return usage.Detail{}, false
+	}
+	return parseOpenAIStyleUsageNode(usageNode), true
+}
+
+func parseOpenAIStreamUsageInner(line []byte) (usage.Detail, bool) {
 	payload := jsonPayload(line)
 	if len(payload) == 0 || !gjson.ValidBytes(payload) {
 		return usage.Detail{}, false
@@ -675,6 +693,9 @@ func ParseAntigravityStreamUsage(line []byte) (usage.Detail, bool) {
 		node = gjson.GetBytes(payload, "usage_metadata")
 	}
 	if !node.Exists() {
+		return usage.Detail{}, false
+	}
+	if !hasGeminiFamilyUsageTokenFields(node) {
 		return usage.Detail{}, false
 	}
 	return parseGeminiFamilyUsageDetail(node), true
