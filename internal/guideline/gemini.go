@@ -10,10 +10,10 @@ import (
 //
 // Gemini schema:
 //
-//   {
-//     "systemInstruction": { "parts": [ { "text": "..." }, ... ], "role": "system" },
-//     "contents": [ ... ]
-//   }
+//	{
+//	  "systemInstruction": { "parts": [ { "text": "..." }, ... ], "role": "system" },
+//	  "contents": [ ... ]
+//	}
 //
 // The injector merges into the first text part when one exists, otherwise
 // inserts a fresh systemInstruction object. Non-text parts (e.g. inline_data

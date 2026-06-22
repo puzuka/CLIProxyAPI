@@ -84,6 +84,7 @@ func New(cfg *config.Config) gin.HandlerFunc {
 		"/v1/chat/completions": true,
 		"/v1/responses":        true,
 		"/v1/messages":         true,
+		"/backend-api/codex/responses": true,
 	}
 
 	return func(c *gin.Context) {
@@ -265,17 +266,17 @@ func decompress(body []byte, enc string) ([]byte, error) {
 //
 //  1. OpenAI Responses API (Codex CLI):
 //     {"input":[ {"role":"user","content":[
-//        {"type":"input_image","image_url":"data:image/...","detail":"high"}
+//     {"type":"input_image","image_url":"data:image/...","detail":"high"}
 //     ]} ]}
 //
 //  2. OpenAI chat/completions:
 //     {"messages":[ {"role":"user","content":[
-//        {"type":"image_url","image_url":{"url":"data:image/..."}}
+//     {"type":"image_url","image_url":{"url":"data:image/..."}}
 //     ]} ]}
 //
 //  3. Anthropic messages:
 //     {"messages":[ {"role":"user","content":[
-//        {"type":"image","source":{"type":"base64","data":"...","media_type":"image/png"}}
+//     {"type":"image","source":{"type":"base64","data":"...","media_type":"image/png"}}
 //     ]} ]}
 type imgRef struct {
 	parent  map[string]any
@@ -285,33 +286,34 @@ type imgRef struct {
 
 func collectImages(doc map[string]any) []*imgRef {
 	var out []*imgRef
-	visitArr := func(arr []any) {
-		for _, m := range arr {
-			mm, ok := m.(map[string]any)
-			if !ok {
-				continue
-			}
-			if uri := imageDataURI(mm); uri != "" {
-				out = append(out, &imgRef{parent: mm, dataURI: uri})
-			}
-			if c, ok := mm["content"].([]any); ok {
-				for _, p := range c {
-					pp, ok := p.(map[string]any)
-					if !ok {
-						continue
-					}
-					if uri := imageDataURI(pp); uri != "" {
-						out = append(out, &imgRef{parent: pp, dataURI: uri})
+	var walk func(map[string]any)
+	walk = func(m map[string]any) {
+		if uri := imageDataURI(m); uri != "" {
+			out = append(out, &imgRef{parent: m, dataURI: uri})
+		}
+		for _, key := range []string{"content", "input"} {
+			if arr, ok := m[key].([]any); ok {
+				for _, item := range arr {
+					if mm, ok := item.(map[string]any); ok {
+						walk(mm)
 					}
 				}
 			}
 		}
 	}
 	if a, ok := doc["messages"].([]any); ok {
-		visitArr(a)
+		for _, m := range a {
+			if mm, ok := m.(map[string]any); ok {
+				walk(mm)
+			}
+		}
 	}
 	if a, ok := doc["input"].([]any); ok {
-		visitArr(a)
+		for _, m := range a {
+			if mm, ok := m.(map[string]any); ok {
+				walk(mm)
+			}
+		}
 	}
 	for _, ref := range out {
 		sum := sha256.Sum256([]byte(ref.dataURI))

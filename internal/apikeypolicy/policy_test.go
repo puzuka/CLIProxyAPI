@@ -211,7 +211,6 @@ func TestPostgresLedgerUpsertAndRead(t *testing.T) {
 	}
 }
 
-
 func TestFilterAllowedModelsRespectsKeyMetadata(t *testing.T) {
 	t.Cleanup(ResetForTesting)
 	ResetForTesting()

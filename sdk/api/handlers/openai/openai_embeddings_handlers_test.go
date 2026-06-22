@@ -18,9 +18,9 @@ import (
 )
 
 type mockEmbeddingsExecutor struct {
-	calls        int
-	lastRequest  coreexecutor.Request
-	lastOptions  coreexecutor.Options
+	calls       int
+	lastRequest coreexecutor.Request
+	lastOptions coreexecutor.Options
 }
 
 func (e *mockEmbeddingsExecutor) Identifier() string { return "test-embeddings-provider" }

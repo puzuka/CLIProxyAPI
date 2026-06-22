@@ -94,23 +94,21 @@ func ConvertClaudeRequestToAntigravity(modelName string, inputRawJSON []byte, _ 
 	hasSystemInstruction := false
 	systemResult := gjson.GetBytes(rawJSON, "system")
 	if systemResult.IsArray() {
-		systemResults := systemResult.Array()
-		systemInstructionJSON = []byte(`{"role":"user","parts":[]}`)
-		for i := 0; i < len(systemResults); i++ {
-			systemPromptResult := systemResults[i]
+		// Vertex AI only allows one text part in systemInstruction — collect all and join.
+		var systemTexts []string
+		for _, systemPromptResult := range systemResult.Array() {
 			systemTypePromptResult := systemPromptResult.Get("type")
 			if systemTypePromptResult.Type == gjson.String && systemTypePromptResult.String() == "text" {
 				systemPrompt := systemPromptResult.Get("text").String()
-				if util.IsClaudeCodeAttributionSystemText(systemPrompt) {
-					continue
+				if systemPrompt != "" && !util.IsClaudeCodeAttributionSystemText(systemPrompt) {
+					systemTexts = append(systemTexts, systemPrompt)
 				}
-				partJSON := []byte(`{}`)
-				if systemPrompt != "" {
-					partJSON, _ = sjson.SetBytes(partJSON, "text", systemPrompt)
-				}
-				systemInstructionJSON, _ = sjson.SetRawBytes(systemInstructionJSON, "parts.-1", partJSON)
-				hasSystemInstruction = true
 			}
+		}
+		if len(systemTexts) > 0 {
+			systemInstructionJSON = []byte(`{"role":"user","parts":[{"text":""}]}`)
+			systemInstructionJSON, _ = sjson.SetBytes(systemInstructionJSON, "parts.0.text", strings.Join(systemTexts, "\n\n"))
+			hasSystemInstruction = true
 		}
 	} else if systemResult.Type == gjson.String && !util.IsClaudeCodeAttributionSystemText(systemResult.String()) {
 		systemInstructionJSON = []byte(`{"role":"user","parts":[{"text":""}]}`)

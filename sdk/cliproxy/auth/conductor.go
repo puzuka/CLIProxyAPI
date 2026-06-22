@@ -968,12 +968,14 @@ func (m *Manager) rebuildAPIKeyModelAliasFromRuntimeConfig() {
 	if m == nil {
 		return
 	}
+	// Load runtimeConfig inside the lock so a concurrent rebuild using a stale
+	// snapshot cannot overwrite a correctly-built table written by a later goroutine.
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	cfg, _ := m.runtimeConfig.Load().(*internalconfig.Config)
 	if cfg == nil {
 		cfg = &internalconfig.Config{}
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.rebuildAPIKeyModelAliasLocked(cfg)
 }
 
@@ -1179,7 +1181,21 @@ func (m *Manager) Update(ctx context.Context, auth *Auth) (*Auth, error) {
 		auth.recentRequests = existing.recentRequests
 		if !existing.Disabled && existing.Status != StatusDisabled && !auth.Disabled && auth.Status != StatusDisabled {
 			if len(auth.ModelStates) == 0 && len(existing.ModelStates) > 0 {
-				auth.ModelStates = existing.ModelStates
+				// Only preserve model states when the model configuration is unchanged.
+				// When models_hash changes (models were edited in config), stale "unavailable"
+				// blocks for old alias names must not carry over — they would keep the auth
+				// blocked even after the alias table is correctly rebuilt.
+				oldHash := ""
+				newHash := ""
+				if existing.Attributes != nil {
+					oldHash = existing.Attributes["models_hash"]
+				}
+				if auth.Attributes != nil {
+					newHash = auth.Attributes["models_hash"]
+				}
+				if oldHash == "" || oldHash == newHash {
+					auth.ModelStates = existing.ModelStates
+				}
 			}
 		}
 	}
@@ -1949,6 +1965,13 @@ func (m *Manager) applyAPIKeyModelAlias(auth *Auth, requestedModel string) strin
 	// Return upstream model if found, otherwise return requested model.
 	if upstreamModel != "" {
 		return upstreamModel
+	}
+	// Warn when the auth has a configured prefix but alias resolution found no upstream model.
+	// This indicates a stale alias table or missing models in config — the raw alias will be
+	// sent to the provider and is likely to be rejected with a model-not-found error.
+	if prefix := m.resolveEffectivePrefixForAuth(auth); prefix != "" {
+		log.Warnf("api key model alias resolution failed: auth=%s provider=%s model=%s prefix=%s; falling back to raw alias — provider may reject the request",
+			auth.ID, auth.Provider, requestedModel, prefix)
 	}
 	return requestedModel
 }

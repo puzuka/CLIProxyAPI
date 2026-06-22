@@ -173,6 +173,16 @@ type Config struct {
 	// read timeout, which is safest for slow "thinking" models.
 	KiroFirstTokenTimeout int `yaml:"kiro-first-token-timeout,omitempty" json:"kiro-first-token-timeout,omitempty"`
 
+	// KiroSystemPromptMode controls how the system prompt is embedded into the
+	// Kiro user content. Kiro has no native system field, so instructions are
+	// embedded into the first user message. Some AWS/Kiro models detect the
+	// default labelled block as a prompt injection and refuse it.
+	// Values:
+	//   "" / "wrapped" (default) — embed wrapped in "--- SYSTEM PROMPT ---" markers.
+	//   "plain"                  — embed without the markers (less likely to be refused).
+	//   "disabled"               — never inject the system prompt (drops it entirely).
+	KiroSystemPromptMode string `yaml:"kiro-system-prompt-mode,omitempty" json:"kiro-system-prompt-mode,omitempty"`
+
 	// IncognitoBrowser enables opening OAuth URLs in incognito/private browsing mode.
 	// Useful for logging in with a different account without logging out of the current session.
 	IncognitoBrowser bool `yaml:"incognito-browser,omitempty" json:"incognito-browser,omitempty"`

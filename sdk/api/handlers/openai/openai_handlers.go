@@ -14,8 +14,8 @@ import (
 	"sync"
 
 	"github.com/gin-gonic/gin"
-	. "github.com/router-for-me/CLIProxyAPI/v7/internal/constant"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/apikeypolicy"
+	. "github.com/router-for-me/CLIProxyAPI/v7/internal/constant"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/guideline"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/interfaces"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
@@ -129,6 +129,10 @@ func (h *OpenAIAPIHandler) ChatCompletions(c *gin.Context) {
 		modelName := gjson.GetBytes(rawJSON, "model").String()
 		rawJSON = responsesconverter.ConvertOpenAIResponsesRequestToOpenAIChatCompletions(modelName, rawJSON, stream)
 		stream = gjson.GetBytes(rawJSON, "stream").Bool()
+		// Safety net: if the vision middleware missed any images (e.g. deeply nested
+		// in tool results), replace any remaining image_url parts with text
+		// placeholders so text-only models (e.g. DeepSeek) don't get 400 errors.
+		rawJSON = replaceImageURLsWithPlaceholders(rawJSON)
 	}
 
 	// Inject project-level guideline into the system message slot. Default
@@ -740,4 +744,45 @@ func writeOpenAIStreamError(c *gin.Context, errMsg *interfaces.ErrorMessage) {
 	}
 	body := handlers.BuildErrorResponseBody(status, errText)
 	_, _ = fmt.Fprintf(c.Writer, "data: %s\n\n", string(body))
+}
+
+// replaceImageURLsWithPlaceholders scans the JSON body for any remaining image_url
+// content parts and replaces them with text placeholders. This is a safety net for
+// when vision middleware misses an image (e.g. deeply nested in tool results).
+func replaceImageURLsWithPlaceholders(rawJSON []byte) []byte {
+	s := string(rawJSON)
+	for i := 0; ; i++ {
+		path := fmt.Sprintf("messages.%d.content", i)
+		if !gjson.Get(s, path).Exists() {
+			break
+		}
+		contentArr := gjson.Get(s, path)
+		if !contentArr.IsArray() {
+			continue
+		}
+		for j := 0; ; j++ {
+			elemPath := fmt.Sprintf("messages.%d.content.%d", i, j)
+			elem := gjson.Get(s, elemPath)
+			if !elem.Exists() {
+				break
+			}
+			typ := gjson.Get(s, elemPath+".type").String()
+			if typ != "image_url" {
+				continue
+			}
+			url := gjson.Get(s, elemPath+".image_url.url").String()
+			desc := "[Image]"
+			if url != "" {
+				if len(url) > 40 {
+					desc = "[Image: " + url[len(url)-40:] + "]"
+				} else {
+					desc = "[Image: " + url + "]"
+				}
+			}
+			s, _ = sjson.Set(s, elemPath+".type", "text")
+			s, _ = sjson.Set(s, elemPath+".text", desc)
+			s, _ = sjson.Delete(s, elemPath+".image_url")
+		}
+	}
+	return []byte(s)
 }

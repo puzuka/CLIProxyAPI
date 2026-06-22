@@ -107,17 +107,17 @@ func sanitizeObject(obj map[string]interface{}, depth int) map[string]interface{
 		"else":        {},
 		// Keyword pattern/format-style constraints that Kiro treats as
 		// unknown extensions on object types.
-		"patternProperties":    {},
-		"additionalProperties": {},
+		"patternProperties":     {},
+		"additionalProperties":  {},
 		"unevaluatedProperties": {},
-		"propertyNames":        {},
-		"dependencies":         {},
-		"dependentRequired":    {},
-		"dependentSchemas":     {},
-		"contains":             {},
-		"contentEncoding":      {},
-		"contentMediaType":     {},
-		"contentSchema":        {},
+		"propertyNames":         {},
+		"dependencies":          {},
+		"dependentRequired":     {},
+		"dependentSchemas":      {},
+		"contains":              {},
+		"contentEncoding":       {},
+		"contentMediaType":      {},
+		"contentSchema":         {},
 	}
 
 	for k, v := range obj {

@@ -41,30 +41,27 @@ func ConvertClaudeRequestToCLI(modelName string, inputRawJSON []byte, _ bool) []
 	out := []byte(`{"model":"","request":{"contents":[]}}`)
 	out, _ = sjson.SetBytes(out, "model", modelName)
 
-	// system instruction
+	// system instruction — Vertex AI only allows one text part in systemInstruction.
 	if systemResult := gjson.GetBytes(rawJSON, "system"); systemResult.IsArray() {
-		systemInstruction := []byte(`{"role":"user","parts":[]}`)
-		hasSystemParts := false
+		var systemTexts []string
 		systemResult.ForEach(func(_, systemPromptResult gjson.Result) bool {
 			if systemPromptResult.Get("type").String() == "text" {
 				textResult := systemPromptResult.Get("text")
-				if textResult.Type == gjson.String {
-					if util.IsClaudeCodeAttributionSystemText(textResult.String()) {
-						return true
-					}
-					part := []byte(`{"text":""}`)
-					part, _ = sjson.SetBytes(part, "text", textResult.String())
-					systemInstruction, _ = sjson.SetRawBytes(systemInstruction, "parts.-1", part)
-					hasSystemParts = true
+				if textResult.Type == gjson.String && !util.IsClaudeCodeAttributionSystemText(textResult.String()) {
+					systemTexts = append(systemTexts, textResult.String())
 				}
 			}
 			return true
 		})
-		if hasSystemParts {
+		if len(systemTexts) > 0 {
+			systemInstruction := []byte(`{"role":"user","parts":[]}`)
+			part := []byte(`{"text":""}`)
+			part, _ = sjson.SetBytes(part, "text", strings.Join(systemTexts, "\n\n"))
+			systemInstruction, _ = sjson.SetRawBytes(systemInstruction, "parts.0", part)
 			out, _ = sjson.SetRawBytes(out, "request.systemInstruction", systemInstruction)
 		}
 	} else if systemResult.Type == gjson.String && !util.IsClaudeCodeAttributionSystemText(systemResult.String()) {
-		out, _ = sjson.SetBytes(out, "request.systemInstruction.parts.-1.text", systemResult.String())
+		out, _ = sjson.SetBytes(out, "request.systemInstruction.parts.0.text", systemResult.String())
 	}
 
 	// contents

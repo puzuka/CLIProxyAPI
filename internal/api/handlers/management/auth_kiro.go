@@ -39,11 +39,11 @@ const kiroAuthMethodIDC = "idc"
 //
 // Query parameters:
 //   - method:    "builder-id" (default) for AWS Builder ID, or "idc" for AWS
-//                IAM Identity Center / Enterprise SSO. Anything else is treated
-//                as builder-id.
+//     IAM Identity Center / Enterprise SSO. Anything else is treated
+//     as builder-id.
 //   - start_url: required when method=idc, e.g. https://my-org.awsapps.com/start.
 //   - region:    required when method=idc, e.g. us-east-1. Optional for
-//                builder-id (always us-east-1 in practice).
+//     builder-id (always us-east-1 in practice).
 //
 // The frontend tracks completion via GET /get-auth-status?state=...
 //

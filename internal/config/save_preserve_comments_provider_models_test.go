@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
 )
 
 // TestSaveConfigPreserveComments_ProviderModelsPrefixUpdate verifies that updating

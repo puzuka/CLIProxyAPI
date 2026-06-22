@@ -131,6 +131,8 @@ func (e *GeminiCLIExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth
 	originalPayload := originalPayloadSource
 	originalTranslated := sdktranslator.TranslateRequest(from, to, baseModel, originalPayload, false)
 	basePayload := sdktranslator.TranslateRequest(from, to, baseModel, req.Payload, false)
+	originalTranslated = normalizeGeminiCLIMidConversationSystem(originalTranslated)
+	basePayload = normalizeGeminiCLIMidConversationSystem(basePayload)
 
 	basePayload, err = thinking.ApplyThinking(basePayload, req.Model, from.String(), to.String(), e.Identifier())
 	if err != nil {
@@ -287,6 +289,8 @@ func (e *GeminiCLIExecutor) ExecuteStream(ctx context.Context, auth *cliproxyaut
 	originalPayload := originalPayloadSource
 	originalTranslated := sdktranslator.TranslateRequest(from, to, baseModel, originalPayload, true)
 	basePayload := sdktranslator.TranslateRequest(from, to, baseModel, req.Payload, true)
+	originalTranslated = normalizeGeminiCLIMidConversationSystem(originalTranslated)
+	basePayload = normalizeGeminiCLIMidConversationSystem(basePayload)
 
 	basePayload, err = thinking.ApplyThinking(basePayload, req.Model, from.String(), to.String(), e.Identifier())
 	if err != nil {
@@ -520,6 +524,7 @@ func (e *GeminiCLIExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.
 	// Gemini CLI endpoint when iterating fallback variants.
 	for range models {
 		payload := sdktranslator.TranslateRequest(from, to, baseModel, req.Payload, false)
+		payload = normalizeGeminiCLIMidConversationSystem(payload)
 
 		payload, err = thinking.ApplyThinking(payload, req.Model, from.String(), to.String(), e.Identifier())
 		if err != nil {
@@ -811,6 +816,48 @@ func stringValue(m map[string]any, key string) string {
 func applyGeminiCLIHeaders(r *http.Request, model string) {
 	r.Header.Set("User-Agent", misc.GeminiCLIUserAgent(model))
 	r.Header.Set("X-Goog-Api-Client", misc.GeminiCLIApiClientHeader)
+}
+
+func normalizeGeminiCLIMidConversationSystem(body []byte) []byte {
+	contents := gjson.GetBytes(body, "request.contents")
+	if !contents.IsArray() {
+		return body
+	}
+
+	var systemTexts []string
+	var deleteIndexes []int
+	for idx, content := range contents.Array() {
+		if content.Get("role").String() != "system" {
+			continue
+		}
+		deleteIndexes = append(deleteIndexes, idx)
+		content.Get("parts").ForEach(func(_, part gjson.Result) bool {
+			text := strings.TrimSpace(part.Get("text").String())
+			if text != "" && !util.IsClaudeCodeAttributionSystemText(text) {
+				systemTexts = append(systemTexts, text)
+			}
+			return true
+		})
+	}
+
+	if len(deleteIndexes) == 0 {
+		return body
+	}
+
+	if len(systemTexts) > 0 {
+		existing := strings.TrimSpace(gjson.GetBytes(body, "request.systemInstruction.parts.0.text").String())
+		merged := strings.Join(systemTexts, "\n\n")
+		if existing != "" {
+			merged = existing + "\n\n" + merged
+		}
+		body, _ = sjson.SetBytes(body, "request.systemInstruction.role", "user")
+		body, _ = sjson.SetBytes(body, "request.systemInstruction.parts.0.text", merged)
+	}
+
+	for i := len(deleteIndexes) - 1; i >= 0; i-- {
+		body, _ = sjson.DeleteBytes(body, fmt.Sprintf("request.contents.%d", deleteIndexes[i]))
+	}
+	return body
 }
 
 // cliPreviewFallbackOrder returns preview model candidates for a base model.

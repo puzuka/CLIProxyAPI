@@ -10,8 +10,8 @@ import (
 // injectClaude injects content into the Anthropic Messages API `system`
 // field. The Messages schema accepts two shapes:
 //
-//   1. string  -> "system": "you are ..."
-//   2. array   -> "system": [{"type":"text","text":"...","cache_control":...}, ...]
+//  1. string  -> "system": "you are ..."
+//  2. array   -> "system": [{"type":"text","text":"...","cache_control":...}, ...]
 //
 // The injector preserves whichever shape the caller used and leaves any
 // existing `cache_control` annotations intact.

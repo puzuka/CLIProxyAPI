@@ -190,6 +190,10 @@ func BuildKiroPayload(claudeBody []byte, modelID, profileArn, origin string, isA
 	// Extract system prompt
 	systemPrompt := extractSystemPrompt(claudeBody)
 
+	// Resolve how the system prompt should be embedded into the user content
+	// (kiro-system-prompt-mode). Defaults to the wrapped marker behavior.
+	systemPromptMode, _ := metadata[kirocommon.MetadataKeySystemPromptMode].(string)
+
 	// Check for thinking mode using the comprehensive IsThinkingEnabledWithHeaders function
 	// This supports Claude API format, OpenAI reasoning_effort, AMP/Cursor format, and Anthropic-Beta header
 	thinkingEnabled := IsThinkingEnabledWithHeaders(claudeBody, headers)
@@ -249,7 +253,7 @@ func BuildKiroPayload(claudeBody []byte, modelID, profileArn, origin string, isA
 	// Keep thinking tags on subsequent turns so multi-turn Claude sessions
 	// continue to emit reasoning events.
 	if currentUserMsg != nil {
-		currentUserMsg.Content = buildFinalContent(currentUserMsg.Content, systemPrompt, currentToolResults)
+		currentUserMsg.Content = buildFinalContent(currentUserMsg.Content, systemPrompt, systemPromptMode, currentToolResults)
 
 		// Deduplicate currentToolResults
 		currentToolResults = deduplicateToolResults(currentToolResults)
@@ -268,9 +272,9 @@ func BuildKiroPayload(claudeBody []byte, modelID, profileArn, origin string, isA
 	if currentUserMsg != nil {
 		currentMessage = KiroCurrentMessage{UserInputMessage: *currentUserMsg}
 	} else {
-		fallbackContent := ""
-		if systemPrompt != "" {
-			fallbackContent = "--- SYSTEM PROMPT ---\n" + systemPrompt + "\n--- END SYSTEM PROMPT ---\n"
+		fallbackContent := kirocommon.RenderSystemPrompt(systemPrompt, systemPromptMode)
+		if strings.TrimSpace(fallbackContent) == "" {
+			fallbackContent = kirocommon.DefaultUserContent
 		}
 		currentMessage = KiroCurrentMessage{UserInputMessage: KiroUserInputMessage{
 			Content: fallbackContent,
@@ -741,16 +745,12 @@ func processMessages(messages gjson.Result, modelID, origin string) ([]KiroHisto
 	return history, currentUserMsg, currentToolResults
 }
 
-// buildFinalContent builds the final content with system prompt
-func buildFinalContent(content, systemPrompt string, toolResults []KiroToolResult) string {
+// buildFinalContent builds the final content with system prompt.
+// mode controls how the system prompt is embedded (see kirocommon.RenderSystemPrompt).
+func buildFinalContent(content, systemPrompt, mode string, toolResults []KiroToolResult) string {
 	var contentBuilder strings.Builder
 
-	if systemPrompt != "" {
-		contentBuilder.WriteString("--- SYSTEM PROMPT ---\n")
-		contentBuilder.WriteString(systemPrompt)
-		contentBuilder.WriteString("\n--- END SYSTEM PROMPT ---\n\n")
-	}
-
+	contentBuilder.WriteString(kirocommon.RenderSystemPrompt(systemPrompt, mode))
 	contentBuilder.WriteString(content)
 	finalContent := contentBuilder.String()
 

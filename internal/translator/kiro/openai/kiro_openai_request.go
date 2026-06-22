@@ -185,6 +185,10 @@ func BuildKiroPayloadFromOpenAI(openaiBody []byte, modelID, profileArn, origin s
 	// Extract system prompt from messages
 	systemPrompt := extractSystemPromptFromOpenAI(messages)
 
+	// Resolve how the system prompt should be embedded into the user content
+	// (kiro-system-prompt-mode). Defaults to the wrapped marker behavior.
+	systemPromptMode, _ := metadata[kirocommon.MetadataKeySystemPromptMode].(string)
+
 	// Inject timestamp context
 	timestamp := time.Now().Format("2006-01-02 15:04:05 MST")
 	timestampContext := fmt.Sprintf("[Context: Current time is %s]", timestamp)
@@ -254,7 +258,7 @@ func BuildKiroPayloadFromOpenAI(openaiBody []byte, modelID, profileArn, origin s
 
 	// Build content with system prompt
 	if currentUserMsg != nil {
-		currentUserMsg.Content = buildFinalContent(currentUserMsg.Content, systemPrompt, currentToolResults)
+		currentUserMsg.Content = buildFinalContent(currentUserMsg.Content, systemPrompt, systemPromptMode, currentToolResults)
 
 		// Deduplicate currentToolResults
 		currentToolResults = deduplicateToolResults(currentToolResults)
@@ -273,9 +277,9 @@ func BuildKiroPayloadFromOpenAI(openaiBody []byte, modelID, profileArn, origin s
 	if currentUserMsg != nil {
 		currentMessage = KiroCurrentMessage{UserInputMessage: *currentUserMsg}
 	} else {
-		fallbackContent := ""
-		if systemPrompt != "" {
-			fallbackContent = "--- SYSTEM PROMPT ---\n" + systemPrompt + "\n--- END SYSTEM PROMPT ---\n"
+		fallbackContent := kirocommon.RenderSystemPrompt(systemPrompt, systemPromptMode)
+		if strings.TrimSpace(fallbackContent) == "" {
+			fallbackContent = kirocommon.DefaultUserContent
 		}
 		currentMessage = KiroCurrentMessage{UserInputMessage: KiroUserInputMessage{
 			Content: fallbackContent,
@@ -829,16 +833,12 @@ func buildAssistantMessageFromOpenAI(msg gjson.Result) KiroAssistantResponseMess
 	}
 }
 
-// buildFinalContent builds the final content with system prompt
-func buildFinalContent(content, systemPrompt string, toolResults []KiroToolResult) string {
+// buildFinalContent builds the final content with system prompt.
+// mode controls how the system prompt is embedded (see kirocommon.RenderSystemPrompt).
+func buildFinalContent(content, systemPrompt, mode string, toolResults []KiroToolResult) string {
 	var contentBuilder strings.Builder
 
-	if systemPrompt != "" {
-		contentBuilder.WriteString("--- SYSTEM PROMPT ---\n")
-		contentBuilder.WriteString(systemPrompt)
-		contentBuilder.WriteString("\n--- END SYSTEM PROMPT ---\n\n")
-	}
-
+	contentBuilder.WriteString(kirocommon.RenderSystemPrompt(systemPrompt, mode))
 	contentBuilder.WriteString(content)
 	finalContent := contentBuilder.String()
 

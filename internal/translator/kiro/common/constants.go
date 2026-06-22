@@ -2,6 +2,42 @@
 package common
 
 const (
+	// MetadataKeySystemPromptMode is the metadata map key used to pass the
+	// configured Kiro system-prompt embedding mode into the request builders.
+	MetadataKeySystemPromptMode = "system-prompt-mode"
+
+	// SystemPromptModeWrapped (default) embeds the assembled system prompt into
+	// the user content wrapped in explicit "--- SYSTEM PROMPT ---" markers.
+	SystemPromptModeWrapped = "wrapped"
+
+	// SystemPromptModePlain embeds the assembled system prompt without the
+	// "--- SYSTEM PROMPT ---" markers. Some upstream Kiro/AWS models treat the
+	// labelled marker block as an untrusted prompt injection and refuse it; the
+	// plain form is less likely to trigger that refusal.
+	SystemPromptModePlain = "plain"
+
+	// SystemPromptModeDisabled drops the assembled system prompt entirely so it
+	// is never injected into the user content. This is the hard fallback for
+	// AWS/Kiro models that reject any injected instructions; note it also drops
+	// functional hints (thinking, tool_choice) carried in the system prompt.
+	SystemPromptModeDisabled = "disabled"
+)
+
+// RenderSystemPrompt returns the prefix that should precede the Kiro user
+// content for the given embedding mode. It returns "" when the prompt should be
+// omitted (empty prompt or "disabled" mode).
+func RenderSystemPrompt(systemPrompt, mode string) string {
+	if systemPrompt == "" || mode == SystemPromptModeDisabled {
+		return ""
+	}
+	if mode == SystemPromptModePlain {
+		return systemPrompt + "\n\n"
+	}
+	// Default / "wrapped": keep the explicit marker block.
+	return "--- SYSTEM PROMPT ---\n" + systemPrompt + "\n--- END SYSTEM PROMPT ---\n\n"
+}
+
+const (
 	// KiroMaxToolDescLen is the maximum description length for Kiro API tools.
 	// Kiro API limit is 10240 bytes, leave room for "..."
 	KiroMaxToolDescLen = 10237

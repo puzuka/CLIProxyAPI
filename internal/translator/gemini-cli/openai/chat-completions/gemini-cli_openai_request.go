@@ -175,29 +175,22 @@ func ConvertOpenAIRequestToGeminiCLI(modelName string, inputRawJSON []byte, _ bo
 			}
 		}
 
-		systemPartIndex := 0
+		var systemTexts []string
 		for i := 0; i < len(arr); i++ {
 			m := arr[i]
 			role := m.Get("role").String()
 			content := m.Get("content")
 
 			if (role == "system" || role == "developer") && len(arr) > 1 {
-				// system -> request.systemInstruction as a user message style
+				// Collect system texts; Vertex AI only allows one text part in systemInstruction.
 				if content.Type == gjson.String {
-					out, _ = sjson.SetBytes(out, "request.systemInstruction.role", "user")
-					out, _ = sjson.SetBytes(out, fmt.Sprintf("request.systemInstruction.parts.%d.text", systemPartIndex), content.String())
-					systemPartIndex++
+					systemTexts = append(systemTexts, content.String())
 				} else if content.IsObject() && content.Get("type").String() == "text" {
-					out, _ = sjson.SetBytes(out, "request.systemInstruction.role", "user")
-					out, _ = sjson.SetBytes(out, fmt.Sprintf("request.systemInstruction.parts.%d.text", systemPartIndex), content.Get("text").String())
-					systemPartIndex++
+					systemTexts = append(systemTexts, content.Get("text").String())
 				} else if content.IsArray() {
-					contents := content.Array()
-					if len(contents) > 0 {
-						out, _ = sjson.SetBytes(out, "request.systemInstruction.role", "user")
-						for j := 0; j < len(contents); j++ {
-							out, _ = sjson.SetBytes(out, fmt.Sprintf("request.systemInstruction.parts.%d.text", systemPartIndex), contents[j].Get("text").String())
-							systemPartIndex++
+					for _, c := range content.Array() {
+						if t := c.Get("text").String(); t != "" {
+							systemTexts = append(systemTexts, t)
 						}
 					}
 				}
@@ -344,6 +337,10 @@ func ConvertOpenAIRequestToGeminiCLI(modelName string, inputRawJSON []byte, _ bo
 					out, _ = sjson.SetRawBytes(out, "request.contents.-1", node)
 				}
 			}
+		}
+		if len(systemTexts) > 0 {
+			out, _ = sjson.SetBytes(out, "request.systemInstruction.role", "user")
+			out, _ = sjson.SetBytes(out, "request.systemInstruction.parts.0.text", strings.Join(systemTexts, "\n\n"))
 		}
 	}
 

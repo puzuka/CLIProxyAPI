@@ -384,6 +384,17 @@ custom-compact:
 # "thinking" models that may take a while before the first token.
 # kiro-first-token-timeout: 0
 
+# Controls how the system prompt is embedded into the Kiro user content. Kiro has
+# no native system field, so instructions are folded into the first user message.
+# Some AWS/Kiro models detect the default labelled block as a prompt injection and
+# refuse it (e.g. replying that they are "Kiro" and ignoring the injected prompt).
+#   "wrapped"  (default) — embed wrapped in "--- SYSTEM PROMPT ---" markers.
+#   "plain"              — embed without the markers (less likely to be refused).
+#   "disabled"           — never inject the system prompt; it is dropped entirely.
+#                          Note: this also drops thinking/tool_choice hints carried
+#                          in the system prompt.
+# kiro-system-prompt-mode: "wrapped"
+
 # Open OAuth URLs in the browser's incognito/private window when supported. Useful
 # for switching between multiple Kiro accounts without logging out of the current
 # browser session. Default: false.
