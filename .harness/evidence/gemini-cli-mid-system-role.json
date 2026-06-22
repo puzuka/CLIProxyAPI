@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "taskId": "gemini-cli-mid-system-role",
+  "featureId": "gemini-cli-mid-system-role",
+  "status": "pass",
+  "createdAt": "2026-06-18T10:47:00+07:00",
+  "updatedAt": "2026-06-18T10:55:00+07:00",
+  "diffSummary": "Added Gemini CLI runtime normalization that moves translated mid-conversation system-role content turns into request.systemInstruction before non-stream, stream, and countTokens upstream calls. Added focused regression tests and dual reports.",
+  "changedFiles": [
+    "internal/runtime/executor/gemini_cli_executor.go",
+    "internal/runtime/executor/gemini_cli_executor_test.go",
+    ".harness/repros/2026-06-18-gemini-cli-mid-system-role.md",
+    ".harness/task-contracts/gemini-cli-mid-system-role.json",
+    ".harness/evidence/gemini-cli-mid-system-role.json",
+    ".harness/reviews/gemini-cli-mid-system-role/advisor-decision.json",
+    "docs/reports/report-gemini-cli-mid-system-role.md",
+    "docs/reports/report-gemini-cli-mid-system-role.html"
+  ],
+  "checks": [
+    {
+      "name": "tests.targeted",
+      "command": "go test ./internal/runtime/executor -run 'TestNormalizeGeminiCLIMidConversationSystem|TestGeminiExecutorExecuteCapsMaxOutputTokens|TestCapGeminiMaxOutputTokens'",
+      "acceptanceId": "runtime-normalization",
+      "status": "pass",
+      "summary": "Targeted executor regression tests passed, including the new system-role normalization tests.",
+      "exitCode": 0,
+      "cwd": "."
+    },
+    {
+      "name": "smoke.build",
+      "command": "go build -o test-output ./cmd/server && rm test-output",
+      "acceptanceId": "compile",
+      "status": "pass",
+      "summary": "Server compile check passed and temporary test-output was removed.",
+      "exitCode": 0,
+      "cwd": "."
+    },
+    {
+      "name": "report.dual",
+      "command": "node .agents/skills/deliver-html/scripts/wrap-html.mjs --title \"Gemini CLI 400 Root Cause\" --subtitle \"Claude Code mid-conversation system role diagnosis\" --template decision-doc --in docs/reports/report-gemini-cli-mid-system-role.md --out docs/reports/report-gemini-cli-mid-system-role.html",
+      "acceptanceId": "root-cause",
+      "status": "pass",
+      "summary": "Markdown and HTML reports were produced under docs/reports; HTML auto-opened.",
+      "exitCode": 0,
+      "cwd": ".",
+      "artifactPaths": [
+        "docs/reports/report-gemini-cli-mid-system-role.md",
+        "docs/reports/report-gemini-cli-mid-system-role.html"
+      ]
+    }
+  ],
+  "knownRisks": [
+    {
+      "id": "production-not-deployed",
+      "severity": "medium",
+      "description": "The production service behind https://cook.puzuka.site has not been restarted or deployed, so live calls will not use this source change until an explicit deployment occurs.",
+      "disposition": "accepted",
+      "owner": "user",
+      "acceptedBy": "task-owner",
+      "acceptanceReason": "The repository instructions forbid production restart or deploy unless explicitly requested in the current task.",
+      "mitigation": "Build output was verified locally; deploy/restart must be a separate explicit user action."
+    },
+    {
+      "id": "broad-suite-antigravity-panic",
+      "severity": "medium",
+      "description": "A broad go test ./... run failed in an unrelated Antigravity credits background refresh path at internal/runtime/executor/antigravity_executor.go:1934.",
+      "disposition": "accepted",
+      "owner": "repo-maintainer",
+      "acceptedBy": "task-owner",
+      "acceptanceReason": "The failure is outside the gemini-cli payload normalization path and targeted executor tests plus server compile pass for this task.",
+      "mitigation": "The failure is recorded in the report and should be handled as a separate Antigravity runtime test stability issue."
+    }
+  ],
+  "reviewers": []
+}

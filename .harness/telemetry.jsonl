@@ -1,0 +1,8 @@
+{"schemaVersion":1,"ts":"2026-06-13T19:39:04.180Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}
+{"schemaVersion":1,"ts":"2026-06-13T19:47:02.558Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}
+{"schemaVersion":1,"ts":"2026-06-13T19:47:02.557Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}
+{"schemaVersion":1,"ts":"2026-06-13T19:50:51.903Z","event":"precompletion_loop_guard","rule":"stop_hook_active","hook":"Stop"}
+{"schemaVersion":1,"ts":"2026-06-18T04:00:14.589Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}
+{"schemaVersion":1,"ts":"2026-06-18T04:06:54.378Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}
+{"schemaVersion":1,"ts":"2026-06-18T04:07:26.671Z","event":"precompletion_loop_guard","rule":"stop_hook_active","hook":"Stop"}
+{"schemaVersion":1,"ts":"2026-06-18T04:07:59.491Z","event":"precompletion_block","rule":"precompletion-checklist","hook":"Stop","failures":["multi-layer-review"]}

@@ -1,0 +1,4 @@
+[harness] git: branch=puz/custom, uncommitted=33 file(s)
+[harness] feature: health-endpoint — GET /health returns {status:'ok'}
+[harness] project: phase=mvp, open_features=3, open_risks=0
+[harness] layer rule (forward-only): types → config → repo → service → runtime → ui

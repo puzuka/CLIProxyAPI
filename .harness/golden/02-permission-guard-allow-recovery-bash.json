@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "permission-guard-allow-recovery-bash",
+  "description": "Recovery bash (.harness/scripts/task-evidence-check.mjs) is always allowed even when skill has no Write/Bash permissions",
+  "target": {
+    "script": "pretooluse-skill-permission-guard.mjs",
+    "argv": [],
+    "stdin": {
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "node .harness/scripts/task-evidence-check.mjs --json"
+      }
+    },
+    "env": {
+      "AHK_ACTIVE_SKILL": "benchmark-suite",
+      "AHK_DISABLE_TELEMETRY": "1"
+    }
+  },
+  "fixtures": [
+    {
+      "path": ".harness/permissions.json",
+      "content": {
+        "version": 1,
+        "default": {
+          "allow": ["Read"],
+          "deny": []
+        },
+        "skills": {
+          "benchmark-suite": {
+            "allow": [
+              "Read",
+              "Bash(node .harness/scripts/bench-runner.mjs*)"
+            ],
+            "deny": []
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [],
+    "stdoutExcludes": [
+      "permissionDecision",
+      "deny"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "check-evidence-attestation-pass-no-evidence",
+  "description": "check-evidence-attestation exits 0 when evidence directory is absent (nothing to attest)",
+  "target": {
+    "script": "check-evidence-attestation.mjs",
+    "argv": ["--json"],
+    "stdin": null
+  },
+  "fixtures": [
+    {
+      "path": ".harness/config.json",
+      "content": {
+        "taskContracts": { "enabled": true }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [
+      "\"status\": \"pass\"",
+      "evidence directory not found"
+    ],
+    "stdoutExcludes": [
+      "\"status\": \"fail\""
+    ]
+  }
+}

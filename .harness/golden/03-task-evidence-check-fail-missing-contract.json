@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "task-evidence-check-fail-missing-contract",
+  "description": "task-evidence-check fails when feature_list.json has passes=true but task contract file is absent",
+  "target": {
+    "script": "task-evidence-check.mjs",
+    "argv": ["--task=missing-feat", "--json"],
+    "stdin": null
+  },
+  "fixtures": [
+    {
+      "path": ".harness/config.json",
+      "content": {
+        "taskContracts": { "enabled": true }
+      }
+    },
+    {
+      "path": ".harness/feature_list.json",
+      "content": {
+        "features": [
+          {
+            "id": "missing-feat",
+            "title": "Feature with no contract",
+            "passes": true,
+            "classification": "tiny",
+            "taskContractPath": ".harness/task-contracts/missing-feat.json",
+            "evidencePath": ".harness/evidence/missing-feat.json"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 1,
+    "stdoutIncludes": [
+      "\"status\": \"failed\"",
+      "missing-feat",
+      "passes=true requires"
+    ],
+    "stdoutExcludes": [
+      "\"status\": \"passed\""
+    ]
+  }
+}

@@ -1,0 +1,1677 @@
+{
+  "schemaVersion": 1,
+  "runtime": "codex",
+  "generatedAt": "2026-06-13T19:18:27.535Z",
+  "source": {
+    "defaultPolicy": "permissions-compiler:DEFAULT_PERMISSION_POLICY",
+    "skillsDir": ".agents/skills",
+    "taskContractsDir": ".harness/task-contracts"
+  },
+  "policy": {
+    "version": 1,
+    "default": {
+      "allow": [
+        "Read",
+        "Grep",
+        "Glob",
+        "LS",
+        "TodoWrite",
+        "Bash(git status*)",
+        "Bash(git diff*)",
+        "Bash(git log*)",
+        "Bash(ls*)",
+        "Bash(rg*)",
+        "Bash(find*)",
+        "Bash(node .harness/scripts/*)"
+      ],
+      "deny": [
+        "Bash(git push*)",
+        "Bash(git commit*)"
+      ]
+    },
+    "skills": {
+      "CLIProxyAPI": {
+        "allow": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Bash(git status*)",
+          "Bash(git diff*)",
+          "Bash(go test*)",
+          "Bash(go build*)",
+          "Bash(srcwalk*)"
+        ],
+        "deny": [
+          "Bash(git push*)"
+        ]
+      },
+      "add-adr": {
+        "allow": [
+          "Read",
+          "Write",
+          "Glob"
+        ],
+        "deny": []
+      },
+      "add-feature": {
+        "allow": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash(npm run*)",
+          "Bash(pytest*)",
+          "Bash(ruff*)",
+          "Bash(git status*)",
+          "Bash(git diff*)",
+          "Bash(git log*)",
+          "Glob",
+          "Grep"
+        ],
+        "deny": []
+      },
+      "benchmark-suite": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/bench-runner.mjs*)",
+          "Bash(node .harness/scripts/bench-compare.mjs*)"
+        ],
+        "deny": []
+      },
+      "context-health": {
+        "allow": [
+          "Read",
+          "Bash(node .agents/skills/context-health/context-health.mjs*)"
+        ],
+        "deny": []
+      },
+      "context-query": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/context-query.mjs*)"
+        ],
+        "deny": []
+      },
+      "create-story": {
+        "allow": [
+          "Read",
+          "Write",
+          "Edit",
+          "Bash(node .agents/skills/create-story/create-story.mjs*)"
+        ],
+        "deny": []
+      },
+      "debug-flow": {
+        "allow": [
+          "Read",
+          "Bash(npm run dev*)",
+          "Bash(node ./src/server.js*)",
+          "Bash(npm run start:dev*)",
+          "Bash(uvicorn*)",
+          "Bash(python manage.py runserver*)",
+          "Bash(flask*)",
+          "Bash(python -m app*)",
+          "Bash(go run*)",
+          "Bash(cargo run*)",
+          "Bash(swift run*)",
+          "Bash(./gradlew run*)",
+          "Bash(curl*)",
+          "Bash(playwright*)",
+          "Bash(.harness/scripts/dev-up.sh)"
+        ],
+        "deny": []
+      },
+      "deliver-html": {
+        "allow": [
+          "Read",
+          "Write",
+          "Bash(node .agents/skills/deliver-html/scripts/wrap-html.mjs*)",
+          "Bash(cat*)",
+          "Bash(ls*)"
+        ],
+        "deny": []
+      },
+      "doc-drift-scan": {
+        "allow": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Bash(test -e*)",
+          "Bash(command -v*)",
+          "Bash(node .agents/skills/doc-drift-scan/scripts/scan-paths.mjs*)"
+        ],
+        "deny": []
+      },
+      "eval-rubric-author": {
+        "allow": [
+          "Read",
+          "Write",
+          "Edit",
+          "Grep",
+          "Glob",
+          "Bash(npm run harness:eval*)",
+          "Bash(npm run check:eval-tasks*)",
+          "Bash(node .harness/scripts/eval-runner-v2.mjs*)",
+          "Bash(node .harness/scripts/check-eval-tasks.mjs*)"
+        ],
+        "deny": []
+      },
+      "eval-runner": {
+        "allow": [
+          "Bash(npm run harness:eval*)",
+          "Bash(python -m harness.eval_runner*)",
+          "Read"
+        ],
+        "deny": []
+      },
+      "feature-intake": {
+        "allow": [
+          "Read",
+          "Write",
+          "Edit",
+          "Bash(node .agents/skills/feature-intake/scripts/classify.mjs*)"
+        ],
+        "deny": []
+      },
+      "garbage-collection": {
+        "allow": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Bash(npm run*)",
+          "Bash(pytest*)",
+          "Bash(ruff*)",
+          "Bash(node .agents/skills/garbage-collection/scripts/gc-classify.mjs*)",
+          "Bash(git status*)",
+          "Bash(git diff*)",
+          "Bash(git log*)",
+          "Bash(gh pr create*)"
+        ],
+        "deny": []
+      },
+      "harness-improvement-loop": {
+        "allow": [
+          "Read",
+          "Write",
+          "Edit",
+          "Grep",
+          "Glob",
+          "Bash(git diff*)",
+          "Bash(npm run harness:eval*)",
+          "Bash(node .harness/scripts/improvement-bundle.mjs*)",
+          "Bash(node .harness/scripts/record-failure.mjs*)",
+          "Bash(node .harness/scripts/check-failure-records.mjs*)",
+          "Bash(node .harness/scripts/harness-report.mjs*)",
+          "Bash(node .harness/scripts/regression-runner.mjs*)"
+        ],
+        "deny": []
+      },
+      "i18n-add-locale": {
+        "allow": [
+          "Read",
+          "Write",
+          "Bash(node .harness/scripts/locale-scaffold.mjs*)"
+        ],
+        "deny": []
+      },
+      "inspect-app": {
+        "allow": [
+          "Read",
+          "Bash(.harness/scripts/dev-up.sh)",
+          "Bash(curl*)",
+          "Bash(playwright*)"
+        ],
+        "deny": []
+      },
+      "inspect-module": {
+        "allow": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Bash(git log*)",
+          "Bash(git ls-tree*)",
+          "Bash(tree*)",
+          "Bash(node .agents/skills/inspect-module/scripts/module-summary.mjs*)"
+        ],
+        "deny": []
+      },
+      "map-domain": {
+        "allow": [
+          "Read",
+          "Bash(node .agents/skills/map-domain/scripts/domain-map.mjs*)"
+        ],
+        "deny": []
+      },
+      "middleware-pipeline": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/middleware-demo.mjs*)"
+        ],
+        "deny": []
+      },
+      "model-profile": {
+        "allow": [
+          "Read",
+          "Write",
+          "Bash(node .harness/scripts/model-routing-report.mjs*)",
+          "Bash(node .harness/scripts/bench-runner.mjs*)",
+          "Bash(node .harness/scripts/bench-compare.mjs*)",
+          "Bash(node .harness/scripts/regression-runner.mjs*)",
+          "Bash(node .harness/scripts/regression-compare.mjs*)"
+        ],
+        "deny": []
+      },
+      "orchestrate": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "LS",
+          "Bash(node .agents/skills/orchestrate/orchestrate.mjs*)",
+          "Bash(node .harness/scripts/orchestration-contract-from-task.mjs*)",
+          "Bash(node .harness/scripts/session-replay.mjs*)",
+          "Bash(node .harness/scripts/cost-tracker.mjs*)",
+          "Bash(node .harness/scripts/orchestration-schema-check.mjs*)"
+        ],
+        "deny": [
+          "Write",
+          "Edit",
+          "MultiEdit"
+        ]
+      },
+      "project-status": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/project-status-report.mjs*)",
+          "Bash(node .harness/scripts/project-memory.mjs*)"
+        ],
+        "deny": []
+      },
+      "propose-harness-improvement": {
+        "allow": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash(git diff*)",
+          "Bash(node .harness/scripts/improvement-bundle.mjs*)",
+          "Bash(node .harness/scripts/record-failure.mjs*)",
+          "Bash(node .harness/scripts/check-failure-records.mjs*)"
+        ],
+        "deny": []
+      },
+      "refactor-feature": {
+        "allow": [
+          "Read",
+          "Edit",
+          "Bash(git diff*)",
+          "Bash(node .agents/skills/refactor-feature/scripts/feature-diff.mjs*)"
+        ],
+        "deny": []
+      },
+      "regression-benchmark": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "LS",
+          "Bash(node .harness/scripts/regression-runner.mjs*)",
+          "Bash(node .harness/scripts/regression-compare.mjs*)",
+          "Bash(node .harness/scripts/regression-report.mjs*)"
+        ],
+        "deny": []
+      },
+      "remember-project": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/project-memory.mjs*)"
+        ],
+        "deny": []
+      },
+      "review-this-pr": {
+        "allow": [
+          "Read",
+          "Bash(git diff*)",
+          "Bash(git log*)",
+          "Bash(git merge-base*)",
+          "Bash(node .agents/skills/review-this-pr/scripts/pr-review-driver.mjs*)"
+        ],
+        "deny": []
+      },
+      "setup-nightly-eval": {
+        "allow": [
+          "Read",
+          "Bash(ls*)",
+          "Bash(cat*)",
+          "Bash(test*)",
+          "Bash(gh workflow run*)",
+          "Bash(gh run watch*)",
+          "Bash(gh secret list*)"
+        ],
+        "deny": []
+      },
+      "skill-discovery": {
+        "allow": [
+          "Read",
+          "Bash(node .harness/scripts/skill-discovery.mjs*)",
+          "Bash(node .harness/scripts/skill-load.mjs*)",
+          "Bash(node .harness/scripts/symbol-index.mjs*)"
+        ],
+        "deny": []
+      },
+      "structural-test-author": {
+        "allow": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash(npm test*)",
+          "Bash(pytest*)"
+        ],
+        "deny": []
+      },
+      "trace-analyzer": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "Bash(git diff*)",
+          "Bash(git log*)",
+          "Bash(node .harness/scripts/harness-report.mjs*)"
+        ],
+        "deny": []
+      },
+      "verify-ui": {
+        "allow": [
+          "Bash(node .harness/scripts/verify-ui.mjs*)"
+        ],
+        "deny": []
+      },
+      "write-skill": {
+        "allow": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash(ls*)"
+        ],
+        "deny": []
+      }
+    }
+  },
+  "sources": {
+    "CLIProxyAPI": {
+      "skillJson": ".agents/skills/CLIProxyAPI/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git status*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(go test*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(go build*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(srcwalk*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.allow"
+        }
+      ],
+      "deny": [
+        {
+          "permission": "Bash(git push*)",
+          "source": ".agents/skills/CLIProxyAPI/skill.json#permissions.deny"
+        }
+      ]
+    },
+    "add-adr": {
+      "skillJson": ".agents/skills/add-adr/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/add-adr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/add-adr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/add-adr/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "add-feature": {
+      "skillJson": ".agents/skills/add-feature/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(pytest*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(ruff*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git status*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git log*)",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/add-feature/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "benchmark-suite": {
+      "skillJson": ".agents/skills/benchmark-suite/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/benchmark-suite/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/bench-runner.mjs*)",
+          "source": ".agents/skills/benchmark-suite/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/bench-compare.mjs*)",
+          "source": ".agents/skills/benchmark-suite/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "context-health": {
+      "skillJson": ".agents/skills/context-health/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/context-health/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/context-health/context-health.mjs*)",
+          "source": ".agents/skills/context-health/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "context-query": {
+      "skillJson": ".agents/skills/context-query/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/context-query/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/context-query.mjs*)",
+          "source": ".agents/skills/context-query/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "create-story": {
+      "skillJson": ".agents/skills/create-story/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/create-story/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/create-story/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/create-story/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/create-story/create-story.mjs*)",
+          "source": ".agents/skills/create-story/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "debug-flow": {
+      "skillJson": ".agents/skills/debug-flow/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run dev*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node ./src/server.js*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run start:dev*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(uvicorn*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(python manage.py runserver*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(flask*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(python -m app*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(go run*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(cargo run*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(swift run*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(./gradlew run*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(curl*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(playwright*)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(.harness/scripts/dev-up.sh)",
+          "source": ".agents/skills/debug-flow/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "deliver-html": {
+      "skillJson": ".agents/skills/deliver-html/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/deliver-html/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/deliver-html/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/deliver-html/scripts/wrap-html.mjs*)",
+          "source": ".agents/skills/deliver-html/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(cat*)",
+          "source": ".agents/skills/deliver-html/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(ls*)",
+          "source": ".agents/skills/deliver-html/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "doc-drift-scan": {
+      "skillJson": ".agents/skills/doc-drift-scan/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(test -e*)",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(command -v*)",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/doc-drift-scan/scripts/scan-paths.mjs*)",
+          "source": ".agents/skills/doc-drift-scan/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "eval-rubric-author": {
+      "skillJson": ".agents/skills/eval-rubric-author/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run harness:eval*)",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run check:eval-tasks*)",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/eval-runner-v2.mjs*)",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/check-eval-tasks.mjs*)",
+          "source": ".agents/skills/eval-rubric-author/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "eval-runner": {
+      "skillJson": ".agents/skills/eval-runner/skill.json",
+      "allow": [
+        {
+          "permission": "Bash(npm run harness:eval*)",
+          "source": ".agents/skills/eval-runner/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(python -m harness.eval_runner*)",
+          "source": ".agents/skills/eval-runner/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Read",
+          "source": ".agents/skills/eval-runner/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "feature-intake": {
+      "skillJson": ".agents/skills/feature-intake/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/feature-intake/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/feature-intake/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/feature-intake/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/feature-intake/scripts/classify.mjs*)",
+          "source": ".agents/skills/feature-intake/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "garbage-collection": {
+      "skillJson": ".agents/skills/garbage-collection/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(pytest*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(ruff*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/garbage-collection/scripts/gc-classify.mjs*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git status*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git log*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(gh pr create*)",
+          "source": ".agents/skills/garbage-collection/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "harness-improvement-loop": {
+      "skillJson": ".agents/skills/harness-improvement-loop/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm run harness:eval*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/improvement-bundle.mjs*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/record-failure.mjs*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/check-failure-records.mjs*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/harness-report.mjs*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-runner.mjs*)",
+          "source": ".agents/skills/harness-improvement-loop/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "i18n-add-locale": {
+      "skillJson": ".agents/skills/i18n-add-locale/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/i18n-add-locale/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/i18n-add-locale/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/locale-scaffold.mjs*)",
+          "source": ".agents/skills/i18n-add-locale/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "inspect-app": {
+      "skillJson": ".agents/skills/inspect-app/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/inspect-app/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(.harness/scripts/dev-up.sh)",
+          "source": ".agents/skills/inspect-app/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(curl*)",
+          "source": ".agents/skills/inspect-app/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(playwright*)",
+          "source": ".agents/skills/inspect-app/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "inspect-module": {
+      "skillJson": ".agents/skills/inspect-module/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git log*)",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git ls-tree*)",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(tree*)",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/inspect-module/scripts/module-summary.mjs*)",
+          "source": ".agents/skills/inspect-module/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "map-domain": {
+      "skillJson": ".agents/skills/map-domain/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/map-domain/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/map-domain/scripts/domain-map.mjs*)",
+          "source": ".agents/skills/map-domain/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "middleware-pipeline": {
+      "skillJson": ".agents/skills/middleware-pipeline/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/middleware-pipeline/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/middleware-demo.mjs*)",
+          "source": ".agents/skills/middleware-pipeline/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "model-profile": {
+      "skillJson": ".agents/skills/model-profile/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/model-routing-report.mjs*)",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/bench-runner.mjs*)",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/bench-compare.mjs*)",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-runner.mjs*)",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-compare.mjs*)",
+          "source": ".agents/skills/model-profile/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "orchestrate": {
+      "skillJson": ".agents/skills/orchestrate/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "LS",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/orchestrate/orchestrate.mjs*)",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/orchestration-contract-from-task.mjs*)",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/session-replay.mjs*)",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/cost-tracker.mjs*)",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/orchestration-schema-check.mjs*)",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.allow"
+        }
+      ],
+      "deny": [
+        {
+          "permission": "Write",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.deny"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.deny"
+        },
+        {
+          "permission": "MultiEdit",
+          "source": ".agents/skills/orchestrate/skill.json#permissions.deny"
+        }
+      ]
+    },
+    "project-status": {
+      "skillJson": ".agents/skills/project-status/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/project-status/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/project-status-report.mjs*)",
+          "source": ".agents/skills/project-status/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/project-memory.mjs*)",
+          "source": ".agents/skills/project-status/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "propose-harness-improvement": {
+      "skillJson": ".agents/skills/propose-harness-improvement/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/improvement-bundle.mjs*)",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/record-failure.mjs*)",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/check-failure-records.mjs*)",
+          "source": ".agents/skills/propose-harness-improvement/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "refactor-feature": {
+      "skillJson": ".agents/skills/refactor-feature/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/refactor-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/refactor-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/refactor-feature/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/refactor-feature/scripts/feature-diff.mjs*)",
+          "source": ".agents/skills/refactor-feature/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "regression-benchmark": {
+      "skillJson": ".agents/skills/regression-benchmark/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "LS",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-runner.mjs*)",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-compare.mjs*)",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/regression-report.mjs*)",
+          "source": ".agents/skills/regression-benchmark/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "remember-project": {
+      "skillJson": ".agents/skills/remember-project/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/remember-project/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/project-memory.mjs*)",
+          "source": ".agents/skills/remember-project/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "review-this-pr": {
+      "skillJson": ".agents/skills/review-this-pr/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/review-this-pr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/review-this-pr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git log*)",
+          "source": ".agents/skills/review-this-pr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git merge-base*)",
+          "source": ".agents/skills/review-this-pr/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .agents/skills/review-this-pr/scripts/pr-review-driver.mjs*)",
+          "source": ".agents/skills/review-this-pr/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "setup-nightly-eval": {
+      "skillJson": ".agents/skills/setup-nightly-eval/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(ls*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(cat*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(test*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(gh workflow run*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(gh run watch*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(gh secret list*)",
+          "source": ".agents/skills/setup-nightly-eval/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "skill-discovery": {
+      "skillJson": ".agents/skills/skill-discovery/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/skill-discovery/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/skill-discovery.mjs*)",
+          "source": ".agents/skills/skill-discovery/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/skill-load.mjs*)",
+          "source": ".agents/skills/skill-discovery/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/symbol-index.mjs*)",
+          "source": ".agents/skills/skill-discovery/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "structural-test-author": {
+      "skillJson": ".agents/skills/structural-test-author/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/structural-test-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/structural-test-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/structural-test-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(npm test*)",
+          "source": ".agents/skills/structural-test-author/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(pytest*)",
+          "source": ".agents/skills/structural-test-author/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "trace-analyzer": {
+      "skillJson": ".agents/skills/trace-analyzer/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git log*)",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(node .harness/scripts/harness-report.mjs*)",
+          "source": ".agents/skills/trace-analyzer/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "verify-ui": {
+      "skillJson": ".agents/skills/verify-ui/skill.json",
+      "allow": [
+        {
+          "permission": "Bash(node .harness/scripts/verify-ui.mjs*)",
+          "source": ".agents/skills/verify-ui/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    },
+    "write-skill": {
+      "skillJson": ".agents/skills/write-skill/skill.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".agents/skills/write-skill/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".agents/skills/write-skill/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".agents/skills/write-skill/skill.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(ls*)",
+          "source": ".agents/skills/write-skill/skill.json#permissions.allow"
+        }
+      ],
+      "deny": []
+    }
+  },
+  "errors": [],
+  "tasks": {
+    "health-endpoint": {
+      "id": "health-endpoint",
+      "riskTier": "normal",
+      "type": "feature",
+      "scope": {
+        "summary": "GET /health returns {status:'ok'}",
+        "goals": [
+          "Implement the health endpoint across the smallest required vertical slice",
+          "Prove the endpoint with a deterministic command"
+        ],
+        "nonGoals": [
+          "Do not redesign unrelated routing or provider setup"
+        ],
+        "allowedLayers": [
+          "types",
+          "config",
+          "repo",
+          "service",
+          "runtime",
+          "ui"
+        ]
+      },
+      "doneRequires": [
+        "structural",
+        "tests",
+        "smoke",
+        "evidence-bundle"
+      ],
+      "permissions": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "LS",
+          "Edit",
+          "Write",
+          "Bash(go test*)",
+          "Bash(git status*)",
+          "Bash(git diff*)"
+        ],
+        "deny": [
+          "Bash(git commit*)",
+          "Bash(git push*)"
+        ]
+      },
+      "source": ".harness/task-contracts/health-endpoint.json",
+      "errors": []
+    },
+    "not-found-page": {
+      "id": "not-found-page",
+      "riskTier": "normal",
+      "type": "feature",
+      "scope": {
+        "summary": "Custom 404 page or handler",
+        "goals": [
+          "Return a deliberate 404 experience for unknown routes",
+          "Prove the behavior with a deterministic command"
+        ],
+        "nonGoals": [
+          "Do not change routing for existing valid paths"
+        ],
+        "allowedLayers": [
+          "types",
+          "config",
+          "repo",
+          "service",
+          "runtime",
+          "ui"
+        ]
+      },
+      "doneRequires": [
+        "structural",
+        "tests",
+        "smoke",
+        "evidence-bundle"
+      ],
+      "permissions": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "LS",
+          "Edit",
+          "Write",
+          "Bash(go test*)",
+          "Bash(git status*)",
+          "Bash(git diff*)"
+        ],
+        "deny": [
+          "Bash(git commit*)",
+          "Bash(git push*)"
+        ]
+      },
+      "source": ".harness/task-contracts/not-found-page.json",
+      "errors": []
+    }
+  },
+  "taskSources": {
+    "health-endpoint": {
+      "taskContract": ".harness/task-contracts/health-endpoint.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "LS",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(go test*)",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git status*)",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.allow"
+        }
+      ],
+      "deny": [
+        {
+          "permission": "Bash(git commit*)",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.deny"
+        },
+        {
+          "permission": "Bash(git push*)",
+          "source": ".harness/task-contracts/health-endpoint.json#permissions.deny"
+        }
+      ]
+    },
+    "not-found-page": {
+      "taskContract": ".harness/task-contracts/not-found-page.json",
+      "allow": [
+        {
+          "permission": "Read",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Grep",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Glob",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "LS",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Edit",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Write",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(go test*)",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git status*)",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        },
+        {
+          "permission": "Bash(git diff*)",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.allow"
+        }
+      ],
+      "deny": [
+        {
+          "permission": "Bash(git commit*)",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.deny"
+        },
+        {
+          "permission": "Bash(git push*)",
+          "source": ".harness/task-contracts/not-found-page.json#permissions.deny"
+        }
+      ]
+    }
+  },
+  "runtimeExpectations": {
+    "runtime": "codex",
+    "hooksPath": ".codex/hooks.json",
+    "installedHooksPath": ".codex/hooks.json",
+    "templateHooksPath": "src/templates/.codex/hooks.json",
+    "settingsPath": "",
+    "settingsMirror": false,
+    "policyPath": ".harness/permissions.json",
+    "compiledPolicyPath": ".harness/permissions.compiled.json",
+    "hooks": [
+      {
+        "event": "Notification",
+        "matcher": "",
+        "script": ".harness/scripts/notify-on-block.sh",
+        "category": "notification",
+        "optional": true
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Write|Edit|MultiEdit|apply_patch",
+        "script": ".harness/scripts/session-owned-files.mjs",
+        "category": "session-diff"
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Write|Edit|MultiEdit|apply_patch",
+        "script": ".harness/scripts/structural-test-on-edit.sh",
+        "category": "structural"
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Skill",
+        "script": ".harness/scripts/telemetry-on-skill.sh",
+        "category": "telemetry"
+      },
+      {
+        "event": "PreCompact",
+        "matcher": "",
+        "script": ".harness/scripts/pre-compact.sh",
+        "category": "context"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "script": ".harness/scripts/pretooluse-bash-guard.sh",
+        "category": "bash-safety"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Edit|Write|MultiEdit|apply_patch",
+        "script": ".harness/scripts/pretooluse-edit-guard.sh",
+        "category": "protected-paths"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "",
+        "script": ".harness/scripts/pretooluse-skill-permission-guard.mjs",
+        "category": "permission-policy"
+      },
+      {
+        "event": "SessionEnd",
+        "matcher": "",
+        "script": ".harness/scripts/session-end.sh",
+        "category": "session"
+      },
+      {
+        "event": "SessionStart",
+        "matcher": "startup|resume|compact",
+        "script": ".harness/scripts/session-start.sh",
+        "category": "session"
+      },
+      {
+        "event": "Stop",
+        "matcher": "",
+        "script": ".harness/scripts/precompletion-checklist.sh",
+        "category": "precompletion"
+      },
+      {
+        "event": "SubagentStop",
+        "matcher": "",
+        "script": ".harness/scripts/subagent-stop.sh",
+        "category": "review"
+      },
+      {
+        "event": "UserPromptSubmit",
+        "matcher": "",
+        "script": ".harness/scripts/userprompt-guard.sh",
+        "category": "prompt"
+      }
+    ],
+    "validation": {
+      "status": "passed",
+      "errors": [],
+      "warnings": []
+    }
+  },
+  "runtimePermissionHints": {
+    "runtime": "codex",
+    "settingsPath": "",
+    "allow": [],
+    "deny": [],
+    "source": "permissions-compiler:runtime-permission-hints",
+    "appliesTo": []
+  }
+}

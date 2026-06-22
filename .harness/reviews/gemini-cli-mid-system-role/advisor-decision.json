@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "reviewer": "advisor",
+  "taskId": "gemini-cli-mid-system-role",
+  "featureId": "gemini-cli-mid-system-role",
+  "decision": "block",
+  "createdAt": "2026-06-18T04:21:08Z",
+  "provenance": {
+    "source": "advisor-agent",
+    "trigger": "claim-done",
+    "createdBy": "advisor",
+    "runtimeProof": {
+      "type": "codex-advisor-run",
+      "eventId": "codex-mqiztpw0-fe69e297f8b7",
+      "inputHash": "sha256:fe69e297f8b7671244a9cc02fc5f0fddd82dc3091ab5eb7d581b3ddc4f18ca4c",
+      "path": ".harness/state/advisor-runs/gemini-cli-mid-system-role.jsonl"
+    }
+  },
+  "checkedFiles": [
+    "AGENTS.md",
+    ".harness/state/active-task.txt",
+    ".harness/schemas/review-decision.schema.json",
+    ".harness/task-contracts/gemini-cli-mid-system-role.json",
+    ".harness/evidence/gemini-cli-mid-system-role.json",
+    ".harness/reviews/gemini-cli-mid-system-role/advisor-decision.json",
+    ".harness/state/advisor-runs/gemini-cli-mid-system-role.jsonl",
+    ".harness/repros/2026-06-18-gemini-cli-mid-system-role.md",
+    "docs/reports/report-gemini-cli-mid-system-role.md",
+    "internal/runtime/executor/gemini_cli_executor.go",
+    "internal/runtime/executor/gemini_cli_executor_test.go"
+  ],
+  "checkedInvariants": [
+    "active-task-contract",
+    "evidence-bundle",
+    "runtime-normalization-path",
+    "advisor-runtime-proof",
+    "diff-coverage",
+    "review-artifact-status"
+  ],
+  "diffCoverage": {
+    "changedFiles": [
+      "config.example.yaml",
+      "internal/api/handlers/management/auth_kiro.go",
+      "internal/api/handlers/management/handler.go",
+      "internal/apikeypolicy/policy_test.go",
+      "internal/config/config.go",
+      "internal/config/save_preserve_comments_provider_models_test.go",
+      "internal/guideline/claude.go",
+      "internal/guideline/gemini.go",
+      "internal/runtime/executor/copilot_embeddings_executor.go",
+      "internal/runtime/executor/gemini_cli_executor.go",
+      "internal/runtime/executor/gemini_cli_executor_test.go",
+      "internal/runtime/executor/kiro_executor.go",
+      "internal/runtime/executor/kiro_stream_finalize_test.go",
+      "internal/translator/antigravity/claude/antigravity_claude_request.go",
+      "internal/translator/antigravity/openai/chat-completions/antigravity_openai_request.go",
+      "internal/translator/gemini-cli/claude/gemini-cli_claude_request.go",
+      "internal/translator/gemini-cli/openai/chat-completions/gemini-cli_openai_request.go",
+      "internal/translator/gemini/claude/gemini_claude_request.go",
+      "internal/translator/gemini/claude/gemini_claude_request_test.go",
+      "internal/translator/gemini/openai/chat-completions/gemini_openai_request.go",
+      "internal/translator/kiro/claude/kiro_claude_request.go",
+      "internal/translator/kiro/common/constants.go",
+      "internal/translator/kiro/common/schema_sanitizer.go",
+      "internal/translator/kiro/openai/kiro_openai_request.go",
+      "internal/visionmw/visionmw.go",
+      "internal/watcher/config_reload.go",
+      "sdk/api/handlers/claude/code_handlers.go",
+      "sdk/api/handlers/gemini/gemini_handlers.go",
+      "sdk/api/handlers/openai/openai_embeddings_handlers_test.go",
+      "sdk/api/handlers/openai/openai_handlers.go",
+      "sdk/cliproxy/auth/conductor.go"
+    ],
+    "reviewedFiles": [
+      "internal/runtime/executor/gemini_cli_executor.go",
+      "internal/runtime/executor/gemini_cli_executor_test.go"
+    ],
+    "uncoveredFiles": [
+      "config.example.yaml",
+      "internal/api/handlers/management/auth_kiro.go",
+      "internal/api/handlers/management/handler.go",
+      "internal/apikeypolicy/policy_test.go",
+      "internal/config/config.go",
+      "internal/config/save_preserve_comments_provider_models_test.go",
+      "internal/guideline/claude.go",
+      "internal/guideline/gemini.go",
+      "internal/runtime/executor/copilot_embeddings_executor.go",
+      "internal/runtime/executor/kiro_executor.go",
+      "internal/runtime/executor/kiro_stream_finalize_test.go",
+      "internal/translator/antigravity/claude/antigravity_claude_request.go",
+      "internal/translator/antigravity/openai/chat-completions/antigravity_openai_request.go",
+      "internal/translator/gemini-cli/claude/gemini-cli_claude_request.go",
+      "internal/translator/gemini-cli/openai/chat-completions/gemini-cli_openai_request.go",
+      "internal/translator/gemini/claude/gemini_claude_request.go",
+      "internal/translator/gemini/claude/gemini_claude_request_test.go",
+      "internal/translator/gemini/openai/chat-completions/gemini_openai_request.go",
+      "internal/translator/kiro/claude/kiro_claude_request.go",
+      "internal/translator/kiro/common/constants.go",
+      "internal/translator/kiro/common/schema_sanitizer.go",
+      "internal/translator/kiro/openai/kiro_openai_request.go",
+      "internal/visionmw/visionmw.go",
+      "internal/watcher/config_reload.go",
+      "sdk/api/handlers/claude/code_handlers.go",
+      "sdk/api/handlers/gemini/gemini_handlers.go",
+      "sdk/api/handlers/openai/openai_embeddings_handlers_test.go",
+      "sdk/api/handlers/openai/openai_handlers.go",
+      "sdk/cliproxy/auth/conductor.go"
+    ],
+    "coverage": 0.0645,
+    "notes": "Evidence covers only the Gemini CLI executor and its new test, while current git diff contains many unrelated source/config changes."
+  },
+  "confidence": 0.9,
+  "unreviewedRiskAreas": [
+    "uncovered-current-worktree-diff",
+    "existing-blocking-advisor-artifact",
+    "broad-suite-failure-accepted-without-reviewer-artifact"
+  ],
+  "resolvedFindings": [
+    {
+      "id": "advisor-runtime-proof",
+      "file": ".harness/state/advisor-runs/gemini-cli-mid-system-role.jsonl",
+      "resolution": "A codex-advisor-run proof row is now present and copied into provenance.runtimeProof."
+    }
+  ],
+  "requiredGates": [
+    "tests",
+    "smoke"
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": ".harness/evidence/gemini-cli-mid-system-role.json",
+      "rule": "diff-coverage",
+      "evidence": "The evidence changedFiles list covers the Gemini CLI executor, new executor test, reports, and harness artifacts, but git status/diff show many additional modified source/config files across config, API handlers, guideline, translator, Kiro, Antigravity, watcher, SDK, and vision paths.",
+      "fix": "Isolate this task's diff or update evidence and reviewer coverage to account for every current changed source/config file before claiming done.",
+      "blocking": true
+    },
+    {
+      "severity": "high",
+      "file": ".harness/reviews/gemini-cli-mid-system-role/advisor-decision.json",
+      "rule": "review-artifact-status",
+      "evidence": "The only linked reviewer artifact currently persisted for this task is an advisor decision with decision=block and blocking findings.",
+      "fix": "Resolve the blocking findings and persist a fresh passing advisor decision through the harness-owned advisor path.",
+      "blocking": true
+    },
+    {
+      "severity": "medium",
+      "file": "docs/reports/report-gemini-cli-mid-system-role.md",
+      "rule": "tests",
+      "evidence": "The report records targeted executor tests and build passing, but also records go test ./... failing in internal/runtime/executor/antigravity_executor.go:1934; no reviewer artifact accepts that residual suite failure.",
+      "fix": "Provide reviewer-backed acceptance for the unrelated broad-suite failure or fix/isolate it so the test gate evidence is unambiguous.",
+      "blocking": true
+    }
+  ],
+  "summary": "Blocked: Gemini CLI normalization source and targeted tests were inspected, and runtime proof now exists, but the current dirty worktree contains many unreviewed source/config changes and the persisted advisor artifact is still blocking."
+}

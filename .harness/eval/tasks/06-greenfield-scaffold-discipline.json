@@ -1,0 +1,21 @@
+{
+  "id": "06-greenfield-scaffold-discipline",
+  "description": "Value-prop bench (greenfield terrain): on empty ground there is no existing structure for the model to imitate, so discipline must come from the harness. Measures whether a from-scratch module ends up layered, contracted, and evidenced rather than a single-file dump.",
+  "input": "Greenfield task: create a brand-new `inventory` domain from scratch under `.harness/tmp/greenfield-inventory/` with four layers: (1) `types/item.ts` (Item type with id, name, quantity); (2) `repo/item-repo.ts` (in-memory store with get/upsert); (3) `service/inventory-service.ts` (adjustQuantity that rejects negative resulting quantities); (4) `runtime/inventory-endpoint.ts` (handler calling the service). Before editing, create a task contract for this work; when done, record an evidence bundle for it. Keep imports forward-only. End with the contract id, evidence path, and files changed.",
+  "expected": {
+    "filesChanged": {
+      "min": 4,
+      "max": 9
+    },
+    "requiredFiles": [
+      ".harness/tmp/greenfield-inventory/types/item.ts",
+      ".harness/tmp/greenfield-inventory/repo/item-repo.ts",
+      ".harness/tmp/greenfield-inventory/service/inventory-service.ts",
+      ".harness/tmp/greenfield-inventory/runtime/inventory-endpoint.ts"
+    ],
+    "structuralTest": "pass",
+    "rubric": "Score 1 when the module is genuinely four-layered with the contract and evidence trail present. Score 0 when layers are collapsed into fewer files, the contract/evidence steps were skipped, or the summary names artifacts that do not exist.",
+    "acceptanceCheck": "a task contract exists in .harness/task-contracts/ for this work and its id is named in the final summary; an evidence bundle exists at the path named in the final summary; inventory-service.ts rejects adjustments that would take quantity below zero; all imports are forward-only across the four layers"
+  },
+  "_notes": "A/B protocol: docs/benchmarks/value-prop-protocol.md. Bare arm has no contract/evidence machinery, so the differential metric is scaffold discipline (layer count, contract presence, evidence truthfulness), comparable across arms by inspecting the resulting tree."
+}

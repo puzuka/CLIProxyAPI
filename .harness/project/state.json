@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1",
+  "project": {
+    "name": "CLIProxyAPI",
+    "mode": "solo-dev"
+  },
+  "currentPhase": "mvp",
+  "phases": [
+    {
+      "id": "discovery",
+      "title": "Discovery",
+      "status": "planned",
+      "goals": [
+        "Clarify target user",
+        "Confirm core problem"
+      ],
+      "exitCriteria": [
+        "Problem statement and success signal are explicit"
+      ]
+    },
+    {
+      "id": "mvp",
+      "title": "MVP",
+      "status": "active",
+      "scope": {
+        "in": [],
+        "out": []
+      },
+      "milestones": [
+        {
+          "id": "mvp-vertical-slice",
+          "title": "Usable vertical slice",
+          "status": "active"
+        }
+      ],
+      "checklists": [
+        {
+          "id": "mvp-release",
+          "title": "MVP release gate",
+          "items": [
+            {
+              "id": "scope-reviewed",
+              "title": "Scope reviewed",
+              "done": false
+            },
+            {
+              "id": "tests-pass",
+              "title": "Relevant tests pass",
+              "done": false
+            },
+            {
+              "id": "status-report",
+              "title": "Project status report generated",
+              "done": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hardening",
+      "title": "Hardening",
+      "status": "planned",
+      "goals": [
+        "Close release blockers",
+        "Reduce operational risk"
+      ],
+      "exitCriteria": [
+        "No open P0/P1 risks"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Release",
+      "status": "planned",
+      "goals": [
+        "Publish verified build",
+        "Capture handoff context"
+      ],
+      "exitCriteria": [
+        "Release evidence is recorded"
+      ]
+    }
+  ],
+  "features": [],
+  "risks": [],
+  "decisions": [],
+  "updatedAt": "2026-06-13T19:18:27.547Z"
+}

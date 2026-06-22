@@ -1,0 +1,68 @@
+{
+  "$schema": "./.harness/feature-list.schema.json",
+  "version": "0.1",
+  "project": "CLIProxyAPI",
+  "features": [
+    {
+      "id": "health-endpoint",
+      "title": "GET /health returns {status:'ok'}",
+      "passes": false,
+      "steps": [
+        { "id": "type", "title": "Define HealthResponse in types/", "done": false },
+        { "id": "service", "title": "Implement getHealth() in service/", "done": false },
+        { "id": "runtime", "title": "Wire route in runtime/", "done": false },
+        { "id": "smoke", "title": "curl localhost returns 200 + {status:'ok'}", "done": false }
+      ],
+      "taskContractPath": ".harness/task-contracts/health-endpoint.json",
+      "evidencePath": ".harness/evidence/health-endpoint.json",
+      "domain": "default"
+    },
+    {
+      "id": "not-found-page",
+      "title": "Custom 404 page (or handler)",
+      "passes": false,
+      "taskContractPath": ".harness/task-contracts/not-found-page.json",
+      "evidencePath": ".harness/evidence/not-found-page.json",
+      "steps": [
+        { "id": "ui", "title": "Add 404 view/handler in ui/ or runtime/", "done": false },
+        { "id": "smoke", "title": "curl /no-such-path returns 404 with the custom body", "done": false }
+      ],
+      "domain": "default"
+    },
+    {
+      "id": "gemini-cli-mid-system-role",
+      "title": "Normalize Claude mid-conversation system messages for Gemini CLI",
+      "passes": false,
+      "classification": "normal",
+      "status": "in-review",
+      "taskContractPath": ".harness/task-contracts/gemini-cli-mid-system-role.json",
+      "evidencePath": ".harness/evidence/gemini-cli-mid-system-role.json",
+      "allowedLayers": ["runtime", "docs", "harness"],
+      "requiresAdr": false,
+      "requiredReviewers": ["advisor"],
+      "steps": [
+        {
+          "id": "root-cause",
+          "title": "Identify invalid Gemini CLI system-role payload",
+          "done": true
+        },
+        {
+          "id": "runtime-normalization",
+          "title": "Move system content turns into systemInstruction",
+          "done": true
+        },
+        {
+          "id": "compile",
+          "title": "Verify server compile",
+          "done": true
+        },
+        {
+          "id": "review",
+          "title": "Pass advisor gate",
+          "done": false
+        }
+      ],
+      "domain": "runtime"
+    }
+  ]
+}

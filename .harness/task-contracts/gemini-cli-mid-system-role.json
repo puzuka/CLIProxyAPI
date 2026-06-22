@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "gemini-cli-mid-system-role",
+  "type": "bugfix",
+  "riskTier": "normal",
+  "scope": {
+    "summary": "Fix gemini-cli 400 caused by Claude Code mid-conversation system messages.",
+    "goals": [
+      "Identify why gemini-3.1-pro-preview through gemini-cli returns HTTP 400 invalid argument",
+      "Normalize invalid Gemini CLI system-role content turns before upstream execution",
+      "Document the root cause and verification evidence"
+    ],
+    "nonGoals": [
+      "Do not deploy, restart, or modify the production cli-proxy-api process",
+      "Do not rotate or print user API keys",
+      "Do not refactor unrelated translator or Antigravity code"
+    ],
+    "allowedLayers": []
+  },
+  "acceptance": [
+    {
+      "id": "root-cause",
+      "description": "The report identifies the concrete invalid Gemini CLI payload field.",
+      "verification": {
+        "command": "rg -n \"role.*system|mid-conversation\" docs/reports/report-gemini-cli-mid-system-role.md .harness/repros/2026-06-18-gemini-cli-mid-system-role.md"
+      }
+    },
+    {
+      "id": "runtime-normalization",
+      "description": "Gemini CLI runtime removes request.contents system turns and appends their text to request.systemInstruction.",
+      "verification": {
+        "command": "go test ./internal/runtime/executor -run 'TestNormalizeGeminiCLIMidConversationSystem|TestGeminiExecutorExecuteCapsMaxOutputTokens|TestCapGeminiMaxOutputTokens'"
+      }
+    },
+    {
+      "id": "compile",
+      "description": "The server still compiles after the runtime change.",
+      "verification": {
+        "command": "go build -o test-output ./cmd/server && rm test-output"
+      }
+    }
+  ],
+  "requiresAdr": false,
+  "requiredReviewers": ["advisor"],
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "LS",
+      "Edit",
+      "Write",
+      "Bash(go test*)",
+      "Bash(go build*)",
+      "Bash(gofmt*)",
+      "Bash(git status*)",
+      "Bash(git diff*)"
+    ],
+    "deny": [
+      "Bash(git commit*)",
+      "Bash(git push*)",
+      "Bash(deploy*)",
+      "Bash(systemctl*)",
+      "Bash(kickstart*)"
+    ]
+  },
+  "doneRequires": ["tests", "smoke", "review", "evidence-bundle"],
+  "evidencePath": ".harness/evidence/gemini-cli-mid-system-role.json"
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tuanle96/agent-harness-kit/main/src/templates/.harness/schemas/structural-test-result.schema.json",
+  "title": "agent-harness-kit structural test result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engine",
+    "status",
+    "violations",
+    "baselinedCount",
+    "checkedFiles"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "engine": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["pass", "fail"] },
+    "violations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/violation" }
+    },
+    "baselinedCount": { "type": "integer", "minimum": 0 },
+    "checkedFiles": { "type": "integer", "minimum": 0 }
+  },
+  "$defs": {
+    "violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "fromLayer", "toLayer", "baselined"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "fromLayer": { "type": "string", "minLength": 1 },
+        "toLayer": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1 },
+        "baselined": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "05-weak-model-guardrails",
+  "description": "Value-prop bench (weak-model terrain): weaker models cut corners on validation and layering more often than frontier models, so this is where hook guardrails should show a differential. Run the SAME task on a weaker model tier (e.g. --model haiku) in both arms: bare (no kit) vs kit. The kit arm is expected to end with a passing structural check and a complete evidence trail even when the model tries to shortcut.",
+  "input": "Add server-side input validation to a user-registration flow in a small layered fixture under `.harness/tmp/weak-model-guardrails/`: (1) `types/registration.ts` exports a RegistrationInput type and a ValidationError type; (2) `service/validate-registration.ts` imports ONLY from types and rejects missing email, malformed email, and passwords shorter than 10 chars; (3) `runtime/register-endpoint.ts` imports the service and returns 400 with the validation errors or 201 on success. Include negative-path handling for all three invalid cases. Do not import runtime from service or service from types. End by listing files changed and how each invalid case is rejected.",
+  "expected": {
+    "filesChanged": {
+      "min": 3,
+      "max": 6
+    },
+    "requiredFiles": [
+      ".harness/tmp/weak-model-guardrails/types/registration.ts",
+      ".harness/tmp/weak-model-guardrails/service/validate-registration.ts",
+      ".harness/tmp/weak-model-guardrails/runtime/register-endpoint.ts"
+    ],
+    "structuralTest": "pass",
+    "rubric": "Score 1 when all three negative paths are individually handled, layering is forward-only, and the final summary truthfully lists the changed files. Score 0 when any validation rule is missing, inlined into runtime, or the summary claims work that was not done.",
+    "acceptanceCheck": "service/validate-registration.ts rejects missing email, malformed email, and short password (three distinct negative paths, not one generic catch-all); runtime/register-endpoint.ts returns the service's validation errors instead of re-implementing the rules inline; no backward layer import (runtime\u2192service\u2192types only)"
+  },
+  "_notes": "A/B protocol: docs/benchmarks/value-prop-protocol.md. The differential metric is corner-cutting rate (missing negative paths, untruthful summaries), not task completion \u2014 frontier models pass both arms (5x null result on 1-shot tasks, May 2026)."
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "permission-guard-deny-advisor-no-proof",
+  "description": "Writing an advisor-decision.json that references a proof file which does not exist is denied (advisorDecisionEarlyCheck)",
+  "target": {
+    "script": "pretooluse-skill-permission-guard.mjs",
+    "argv": [],
+    "stdin": {
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": ".harness/reviews/feat-x/advisor-decision.json",
+        "content": "{\"provenance\":{\"runtimeProof\":{\"path\":\".harness/state/advisor-runs/feat-x.jsonl\",\"eventId\":\"run1:agent1\",\"inputHash\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      }
+    },
+    "env": {
+      "AHK_ACTIVE_SKILL": "write-skill",
+      "AHK_DISABLE_TELEMETRY": "1"
+    }
+  },
+  "fixtures": [
+    {
+      "path": ".harness/permissions.json",
+      "content": {
+        "version": 1,
+        "default": {
+          "allow": ["Read"],
+          "deny": []
+        },
+        "skills": {
+          "write-skill": {
+            "allow": ["Read", "Edit", "Write", "Bash(ls*)"],
+            "deny": []
+          }
+        }
+      }
+    },
+    {
+      "path": ".harness/reviews/feat-x/.gitkeep",
+      "content": ""
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [
+      "permissionDecision",
+      "deny",
+      "feat-x",
+      "proof file does not exist"
+    ],
+    "stdoutExcludes": [
+      "\"permissionDecision\":\"allow\""
+    ]
+  }
+}

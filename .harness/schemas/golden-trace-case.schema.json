@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Golden Trace Case",
+  "type": "object",
+  "required": ["schemaVersion", "id", "description", "target", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Stable lowercase id for this case"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 8,
+      "description": "Human-readable description of what this case tests"
+    },
+    "target": {
+      "type": "object",
+      "required": ["script", "argv", "stdin"],
+      "additionalProperties": false,
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Path to the script relative to scripts/ (e.g. pretooluse-skill-permission-guard.mjs)"
+        },
+        "argv": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Command-line arguments passed to the script"
+        },
+        "stdin": {
+          "description": "String or object (serialized to JSON) passed on stdin",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "object" },
+            { "type": "null" }
+          ]
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Extra environment variables (merged with minimal safe env)"
+        }
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "content"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path relative to tempdir where this fixture is written"
+          },
+          "content": {
+            "description": "String or object (serialized to JSON) to write",
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object" },
+              { "type": "array" }
+            ]
+          }
+        }
+      },
+      "description": "Files to materialize in tempdir before running the script"
+    },
+    "expect": {
+      "type": "object",
+      "required": ["exitCode"],
+      "additionalProperties": false,
+      "properties": {
+        "exitCode": {
+          "type": "integer",
+          "description": "Expected process exit code"
+        },
+        "stdoutIncludes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Substrings that must appear in stdout"
+        },
+        "stdoutExcludes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Substrings that must NOT appear in stdout"
+        },
+        "outputFiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Path relative to tempdir"
+              },
+              "jsonPathEquals": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["path", "value"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Dot-notation JSON path (e.g. hookSpecificOutput.permissionDecision)"
+                    },
+                    "value": {
+                      "description": "Expected value at this path"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

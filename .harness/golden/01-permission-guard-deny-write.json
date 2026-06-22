@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "permission-guard-deny-write",
+  "description": "Skill benchmark-suite is not in allow list for Write; guard emits hookSpecificOutput deny decision",
+  "target": {
+    "script": "pretooluse-skill-permission-guard.mjs",
+    "argv": [],
+    "stdin": {
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "src/ui/Button.tsx",
+        "content": "export const Button = () => null;"
+      }
+    },
+    "env": {
+      "AHK_ACTIVE_SKILL": "benchmark-suite",
+      "AHK_DISABLE_TELEMETRY": "1"
+    }
+  },
+  "fixtures": [
+    {
+      "path": ".harness/permissions.json",
+      "content": {
+        "version": 1,
+        "default": {
+          "allow": ["Read", "Grep", "Glob", "LS"],
+          "deny": []
+        },
+        "skills": {
+          "benchmark-suite": {
+            "allow": [
+              "Read",
+              "Bash(node .harness/scripts/bench-runner.mjs*)",
+              "Bash(node .harness/scripts/bench-compare.mjs*)"
+            ],
+            "deny": []
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [
+      "permissionDecision",
+      "deny",
+      "benchmark-suite",
+      "Write"
+    ],
+    "stdoutExcludes": [
+      "\"permissionDecision\":\"allow\""
+    ]
+  }
+}

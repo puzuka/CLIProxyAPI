@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "task-evidence-check-pass-no-features",
+  "description": "task-evidence-check exits 0 with status=passed when there is no feature_list.json (clean slate)",
+  "target": {
+    "script": "task-evidence-check.mjs",
+    "argv": ["--json"],
+    "stdin": null
+  },
+  "fixtures": [
+    {
+      "path": ".harness/config.json",
+      "content": {
+        "taskContracts": { "enabled": true }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [
+      "\"status\": \"passed\"",
+      "\"errors\": []"
+    ],
+    "stdoutExcludes": [
+      "\"status\": \"failed\""
+    ]
+  }
+}

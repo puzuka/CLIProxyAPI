@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "permission-guard-deny-unknown-layer",
+  "description": "Task contract with a typo'd layer name (not in config.json#domains) produces 'unknown layer(s)' denial",
+  "target": {
+    "script": "pretooluse-skill-permission-guard.mjs",
+    "argv": [],
+    "stdin": {
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "src/service/api.ts",
+        "content": "export const api = {};"
+      }
+    },
+    "env": {
+      "AHK_ACTIVE_TASK": "feat-layer",
+      "AHK_DISABLE_TELEMETRY": "1"
+    }
+  },
+  "fixtures": [
+    {
+      "path": ".harness/permissions.json",
+      "content": {
+        "version": 1,
+        "default": {
+          "allow": ["Read", "Grep", "Glob", "LS"],
+          "deny": []
+        },
+        "skills": {}
+      }
+    },
+    {
+      "path": ".harness/config.json",
+      "content": {
+        "taskContracts": {
+          "enabled": true,
+          "contractsDir": ".harness/task-contracts"
+        },
+        "domains": [
+          {
+            "name": "app",
+            "root": "src",
+            "layers": ["types", "config", "service", "ui"],
+            "layerDirPattern": "{layer}"
+          }
+        ]
+      }
+    },
+    {
+      "path": ".harness/task-contracts/feat-layer.json",
+      "content": {
+        "schemaVersion": 1,
+        "id": "feat-layer",
+        "type": "feature",
+        "riskTier": "normal",
+        "scope": {
+          "summary": "Add a button",
+          "allowedLayers": ["ui", "typo-layer"]
+        },
+        "acceptance": [{ "id": "button-exists", "description": "button exists" }],
+        "doneRequires": ["structural", "tests", "evidence-bundle"],
+        "evidencePath": ".harness/evidence/feat-layer.json",
+        "permissions": {
+          "allow": ["Read", "Write", "Edit"]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stdoutIncludes": [
+      "permissionDecision",
+      "deny",
+      "unknown layer(s)",
+      "typo-layer"
+    ],
+    "stdoutExcludes": [
+      "\"permissionDecision\":\"allow\""
+    ]
+  }
+}
