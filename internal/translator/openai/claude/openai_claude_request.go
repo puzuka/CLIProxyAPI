@@ -219,7 +219,7 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 					if hasContent || hasReasoning || hasToolCalls {
 						msgJSON := []byte(`{"role":"assistant"}`)
 
-						// Add content (as array if we have items, empty string if reasoning-only)
+						// Add content (as array if we have items, null if reasoning/tool_calls-only)
 						if hasContent {
 							contentArrayJSON := []byte(`[]`)
 							for _, contentItem := range contentItems {
@@ -227,8 +227,10 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 							}
 							msgJSON, _ = sjson.SetRawBytes(msgJSON, "content", contentArrayJSON)
 						} else {
-							// Ensure content field exists for OpenAI compatibility
-							msgJSON, _ = sjson.SetBytes(msgJSON, "content", "")
+							// Use null for assistant messages with only reasoning_content or tool_calls.
+							// Some providers (e.g. MiMo) reject empty string content; null is the
+							// standard OpenAI representation and is accepted universally.
+							msgJSON, _ = sjson.SetRawBytes(msgJSON, "content", []byte("null"))
 						}
 
 						// Add reasoning_content if present
