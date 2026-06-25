@@ -170,6 +170,7 @@ func (e *XAIExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req 
 				reporter.Publish(ctx, detail)
 			}
 			completedData := xaiPatchCompletedOutput(eventData, outputItemsByIndex, outputItemsFallback)
+			xaiLogCompletedOutputState(ctx, completedData, len(outputItemsByIndex), len(outputItemsFallback))
 			var param any
 			out := sdktranslator.TranslateNonStream(ctx, prepared.to, prepared.from, req.Model, prepared.originalPayload, prepared.body, completedData, &param)
 			return cliproxyexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
@@ -388,6 +389,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth
 						reporter.Publish(ctx, detail)
 					}
 					eventData = xaiPatchCompletedOutput(eventData, outputItemsByIndex, outputItemsFallback)
+					xaiLogCompletedOutputState(ctx, eventData, len(outputItemsByIndex), len(outputItemsFallback))
 					translatedLine = append([]byte("data: "), eventData...)
 				}
 			}
@@ -924,6 +926,20 @@ func xaiCollectOutputItemDone(eventData []byte, outputItemsByIndex map[int64][]b
 		return
 	}
 	*outputItemsFallback = append(*outputItemsFallback, []byte(itemResult.Raw))
+}
+
+func xaiLogCompletedOutputState(ctx context.Context, eventData []byte, indexedItems, fallbackItems int) {
+	outputResult := gjson.GetBytes(eventData, "response.output")
+	outputCount := 0
+	if outputResult.Exists() && outputResult.IsArray() {
+		outputCount = len(outputResult.Array())
+	}
+	if outputCount == 0 || indexedItems > 0 || fallbackItems > 0 {
+		helps.LogWithRequestID(ctx).Debugf(
+			"xai: response.completed output_state output_count=%d collected_indexed=%d collected_fallback=%d",
+			outputCount, indexedItems, fallbackItems,
+		)
+	}
 }
 
 func xaiPatchCompletedOutput(eventData []byte, outputItemsByIndex map[int64][]byte, outputItemsFallback [][]byte) []byte {

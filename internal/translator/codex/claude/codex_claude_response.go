@@ -11,8 +11,10 @@ import (
 	"context"
 	"strings"
 
+	internallogging "github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	translatorcommon "github.com/router-for-me/CLIProxyAPI/v7/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
+	log "github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -21,6 +23,10 @@ var (
 	dataTag = []byte("data:")
 )
 
+// codexClaudeFallbackText is a minimal non-empty assistant text placeholder used when
+// upstream xAI/codex responses contain only reasoning or otherwise omit visible text.
+const codexClaudeFallbackText = " "
+
 // ConvertCodexResponseToClaudeParams holds parameters for response conversion.
 type ConvertCodexResponseToClaudeParams struct {
 	HasToolCall               bool
@@ -28,6 +34,7 @@ type ConvertCodexResponseToClaudeParams struct {
 	HasReceivedArgumentsDelta bool
 	HasTextDelta              bool
 	TextBlockOpen             bool
+	ToolBlockOpen             bool
 	ThinkingBlockOpen         bool
 	ThinkingStopPending       bool
 	ThinkingSignature         string
@@ -50,7 +57,7 @@ type ConvertCodexResponseToClaudeParams struct {
 //
 // Returns:
 //   - [][]byte: A slice of Claude Code-compatible JSON responses
-func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRawJSON, _ []byte, rawJSON []byte, param *any) [][]byte {
+func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequestRawJSON, _ []byte, rawJSON []byte, param *any) [][]byte {
 	if *param == nil {
 		*param = &ConvertCodexResponseToClaudeParams{
 			HasToolCall: false,
@@ -98,12 +105,15 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 	} else if typeStr == "response.reasoning_summary_part.done" {
 		params.ThinkingStopPending = true
 	} else if typeStr == "response.content_part.added" {
-		template = []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
-		template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
-		params.TextBlockOpen = true
-
-		output = translatorcommon.AppendSSEEventBytes(output, "content_block_start", template, 2)
+		// Defer text block start until the first output_text.delta so tool-only
+		// responses do not emit a spurious empty text block at the same index.
 	} else if typeStr == "response.output_text.delta" {
+		if !params.TextBlockOpen {
+			template = []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+			template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
+			params.TextBlockOpen = true
+			output = translatorcommon.AppendSSEEventBytes(output, "content_block_start", template, 2)
+		}
 		params.HasTextDelta = true
 		template = []byte(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
 		template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
@@ -111,15 +121,26 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 
 		output = translatorcommon.AppendSSEEventBytes(output, "content_block_delta", template, 2)
 	} else if typeStr == "response.content_part.done" {
-		template = []byte(`{"type":"content_block_stop","index":0}`)
-		template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
-		params.TextBlockOpen = false
-		params.BlockIndex++
-
-		output = translatorcommon.AppendSSEEventBytes(output, "content_block_stop", template, 2)
+		if params.TextBlockOpen {
+			output = append(output, emitCodexContentBlockStop(params)...)
+			params.TextBlockOpen = false
+		}
 	} else if typeStr == "response.completed" || typeStr == "response.incomplete" {
-		template = []byte(`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0}}`)
 		responseData := rootResult.Get("response")
+		output = append(output, finalizeCodexOpenBlocksBeforeMessageDelta(params)...)
+		if !params.HasTextDelta && !params.HasToolCall {
+			if extracted := emitCodexStreamBlocksFromCompletedOutput(ctx, params, originalRequestRawJSON, responseData); len(extracted) > 0 {
+				output = append(output, extracted...)
+			}
+		}
+		if !params.HasTextDelta && !params.HasToolCall {
+			log.WithField("request_id", internallogging.GetRequestID(ctx)).Debugf(
+				"codex->claude stream: injecting fallback text block before %s (block_index=%d)",
+				typeStr, params.BlockIndex,
+			)
+			output = append(output, emitCodexFallbackTextBlock(params)...)
+		}
+		template = []byte(`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0}}`)
 		template, _ = sjson.SetBytes(template, "delta.stop_reason", mapCodexStopReasonToClaude(codexStopReason(responseData), params.HasToolCall))
 		template = setClaudeStopSequence(template, "delta.stop_sequence", responseData)
 		inputTokens, outputTokens, cachedTokens := extractResponsesUsage(responseData.Get("usage"))
@@ -136,6 +157,10 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 		itemType := itemResult.Get("type").String()
 		if itemType == "function_call" {
 			output = append(output, finalizeCodexThinkingBlock(params)...)
+			if params.TextBlockOpen {
+				output = append(output, emitCodexContentBlockStop(params)...)
+				params.TextBlockOpen = false
+			}
 			params.HasToolCall = true
 			params.HasReceivedArgumentsDelta = false
 			template = []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"","name":"","input":{}}}`)
@@ -151,6 +176,7 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 			}
 
 			output = translatorcommon.AppendSSEEventBytes(output, "content_block_start", template, 2)
+			params.ToolBlockOpen = true
 
 			template = []byte(`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}`)
 			template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
@@ -183,6 +209,9 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 			})
 			text := textBuilder.String()
 			if text == "" {
+				log.WithField("request_id", internallogging.GetRequestID(ctx)).Debugf(
+					"codex->claude stream: skipping empty output_text in response.output_item.done message",
+				)
 				return [][]byte{output}
 			}
 
@@ -206,11 +235,8 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 			params.HasTextDelta = true
 			output = translatorcommon.AppendSSEEventBytes(output, "content_block_stop", template, 2)
 		} else if itemType == "function_call" {
-			template = []byte(`{"type":"content_block_stop","index":0}`)
-			template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
-			params.BlockIndex++
-
-			output = translatorcommon.AppendSSEEventBytes(output, "content_block_stop", template, 2)
+			output = append(output, emitCodexContentBlockStop(params)...)
+			params.ToolBlockOpen = false
 		} else if itemType == "reasoning" {
 			if signature := itemResult.Get("encrypted_content").String(); signature != "" {
 				params.ThinkingSignature = signature
@@ -249,7 +275,7 @@ func ConvertCodexResponseToClaude(_ context.Context, _ string, originalRequestRa
 // This function processes the complete Codex response and transforms it into a single Claude Code-compatible
 // JSON response. It handles message content, tool calls, reasoning content, and usage metadata, combining all
 // the information into a single response that matches the Claude Code API format.
-func ConvertCodexResponseToClaudeNonStream(_ context.Context, _ string, originalRequestRawJSON, _ []byte, rawJSON []byte, _ *any) []byte {
+func ConvertCodexResponseToClaudeNonStream(ctx context.Context, _ string, originalRequestRawJSON, _ []byte, rawJSON []byte, _ *any) []byte {
 	revNames := buildReverseMapFromClaudeOriginalShortToOriginal(originalRequestRawJSON)
 
 	rootResult := gjson.ParseBytes(rawJSON)
@@ -369,7 +395,31 @@ func ConvertCodexResponseToClaudeNonStream(_ context.Context, _ string, original
 	out, _ = sjson.SetBytes(out, "stop_reason", mapCodexStopReasonToClaude(codexStopReason(responseData), hasToolCall))
 	out = setClaudeStopSequence(out, "stop_sequence", responseData)
 
+	if !codexClaudeResponseHasTextOrToolUse(out) {
+		log.WithField("request_id", internallogging.GetRequestID(ctx)).Debugf(
+			"codex->claude non-stream: injecting fallback text block (response_id=%s output_items=%d)",
+			responseData.Get("id").String(), len(responseData.Get("output").Array()),
+		)
+		block := []byte(`{"type":"text","text":""}`)
+		block, _ = sjson.SetBytes(block, "text", codexClaudeFallbackText)
+		out, _ = sjson.SetRawBytes(out, "content.-1", block)
+	}
+
 	return out
+}
+
+func codexClaudeResponseHasTextOrToolUse(out []byte) bool {
+	content := gjson.GetBytes(out, "content")
+	if !content.Exists() || !content.IsArray() {
+		return false
+	}
+	for _, block := range content.Array() {
+		switch block.Get("type").String() {
+		case "text", "tool_use":
+			return true
+		}
+	}
+	return false
 }
 
 func codexStopReason(responseData gjson.Result) string {
@@ -466,6 +516,120 @@ func buildReverseMapFromClaudeOriginalShortToOriginal(original []byte) map[strin
 
 func ClaudeTokenCount(_ context.Context, count int64) []byte {
 	return translatorcommon.ClaudeInputTokensJSON(count)
+}
+
+func emitCodexContentBlockStop(params *ConvertCodexResponseToClaudeParams) []byte {
+	stopTemplate := []byte(`{"type":"content_block_stop","index":0}`)
+	stopTemplate, _ = sjson.SetBytes(stopTemplate, "index", params.BlockIndex)
+	output := translatorcommon.AppendSSEEventBytes(nil, "content_block_stop", stopTemplate, 2)
+	params.BlockIndex++
+	return output
+}
+
+func finalizeCodexOpenBlocksBeforeMessageDelta(params *ConvertCodexResponseToClaudeParams) []byte {
+	output := finalizeCodexThinkingBlock(params)
+	if params.TextBlockOpen {
+		output = append(output, emitCodexContentBlockStop(params)...)
+		params.TextBlockOpen = false
+	}
+	if params.ToolBlockOpen {
+		output = append(output, emitCodexContentBlockStop(params)...)
+		params.ToolBlockOpen = false
+	}
+	return output
+}
+
+func emitCodexStreamBlocksFromCompletedOutput(_ context.Context, params *ConvertCodexResponseToClaudeParams, originalRequestRawJSON []byte, responseData gjson.Result) []byte {
+	outputResult := responseData.Get("output")
+	if !outputResult.Exists() || !outputResult.IsArray() || len(outputResult.Array()) == 0 {
+		return nil
+	}
+
+	revNames := buildReverseMapFromClaudeOriginalShortToOriginal(originalRequestRawJSON)
+	var output []byte
+	outputResult.ForEach(func(_, item gjson.Result) bool {
+		switch item.Get("type").String() {
+		case "message":
+			var textBuilder strings.Builder
+			content := item.Get("content")
+			if content.Exists() && content.IsArray() {
+				content.ForEach(func(_, part gjson.Result) bool {
+					if part.Get("type").String() == "output_text" {
+						textBuilder.WriteString(part.Get("text").String())
+					}
+					return true
+				})
+			}
+			text := textBuilder.String()
+			if text == "" {
+				return true
+			}
+			if !params.TextBlockOpen {
+				template := []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+				template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
+				params.TextBlockOpen = true
+				output = append(output, translatorcommon.AppendSSEEventBytes(nil, "content_block_start", template, 2)...)
+			}
+			deltaTemplate := []byte(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
+			deltaTemplate, _ = sjson.SetBytes(deltaTemplate, "index", params.BlockIndex)
+			deltaTemplate, _ = sjson.SetBytes(deltaTemplate, "delta.text", text)
+			output = append(output, translatorcommon.AppendSSEEventBytes(nil, "content_block_delta", deltaTemplate, 2)...)
+			output = append(output, emitCodexContentBlockStop(params)...)
+			params.TextBlockOpen = false
+			params.HasTextDelta = true
+		case "function_call":
+			params.HasToolCall = true
+			template := []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"","name":"","input":{}}}`)
+			template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
+			template, _ = sjson.SetBytes(template, "content_block.id", shortenCodexCallIDIfNeeded(util.SanitizeClaudeToolID(item.Get("call_id").String())))
+			name := item.Get("name").String()
+			if original, ok := revNames[name]; ok {
+				name = original
+			}
+			template, _ = sjson.SetBytes(template, "content_block.name", name)
+			output = append(output, translatorcommon.AppendSSEEventBytes(nil, "content_block_start", template, 2)...)
+			params.ToolBlockOpen = true
+
+			inputRaw := "{}"
+			if argsStr := item.Get("arguments").String(); argsStr != "" && gjson.Valid(argsStr) {
+				argsJSON := gjson.Parse(argsStr)
+				if argsJSON.IsObject() {
+					inputRaw = argsJSON.Raw
+				}
+			}
+			if inputRaw != "{}" {
+				inputDelta := []byte(`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}`)
+				inputDelta, _ = sjson.SetBytes(inputDelta, "index", params.BlockIndex)
+				inputDelta, _ = sjson.SetBytes(inputDelta, "delta.partial_json", inputRaw)
+				output = append(output, translatorcommon.AppendSSEEventBytes(nil, "content_block_delta", inputDelta, 2)...)
+			}
+			output = append(output, emitCodexContentBlockStop(params)...)
+			params.ToolBlockOpen = false
+		}
+		return true
+	})
+	return output
+}
+
+func emitCodexFallbackTextBlock(params *ConvertCodexResponseToClaudeParams) []byte {
+	template := []byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+	template, _ = sjson.SetBytes(template, "index", params.BlockIndex)
+	template, _ = sjson.SetBytes(template, "content_block.text", codexClaudeFallbackText)
+	output := translatorcommon.AppendSSEEventBytes(nil, "content_block_start", template, 2)
+
+	deltaTemplate := []byte(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
+	deltaTemplate, _ = sjson.SetBytes(deltaTemplate, "index", params.BlockIndex)
+	deltaTemplate, _ = sjson.SetBytes(deltaTemplate, "delta.text", codexClaudeFallbackText)
+	output = translatorcommon.AppendSSEEventBytes(output, "content_block_delta", deltaTemplate, 2)
+
+	stopTemplate := []byte(`{"type":"content_block_stop","index":0}`)
+	stopTemplate, _ = sjson.SetBytes(stopTemplate, "index", params.BlockIndex)
+	output = translatorcommon.AppendSSEEventBytes(output, "content_block_stop", stopTemplate, 2)
+
+	params.BlockIndex++
+	params.HasTextDelta = true
+	params.TextBlockOpen = false
+	return output
 }
 
 func startCodexThinkingBlock(params *ConvertCodexResponseToClaudeParams) []byte {

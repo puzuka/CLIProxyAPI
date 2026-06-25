@@ -704,6 +704,407 @@ func TestConvertCodexResponseToClaudeNonStream_StopSequenceMapping(t *testing.T)
 	}
 }
 
+func TestConvertCodexResponseToClaudeNonStream_EmptyOutputInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	response := []byte(`{
+		"type":"response.completed",
+		"response":{
+			"id":"resp_empty",
+			"model":"grok-composer-2.5-fast",
+			"usage":{"input_tokens":1,"output_tokens":0},
+			"output":[]
+		}
+	}`)
+
+	out := ConvertCodexResponseToClaudeNonStream(ctx, "", originalRequest, nil, response, nil)
+	parsed := gjson.ParseBytes(out)
+
+	content := parsed.Get("content")
+	if !content.IsArray() || len(content.Array()) == 0 {
+		t.Fatalf("expected at least one content block, got %s", string(out))
+	}
+	if got := content.Array()[0].Get("type").String(); got != "text" {
+		t.Fatalf("content block type = %q, want text", got)
+	}
+	if got := content.Array()[0].Get("text").String(); got != " " {
+		t.Fatalf("fallback text = %q, want single space", got)
+	}
+}
+
+func TestConvertCodexResponseToClaudeNonStream_ReasoningOnlyWithoutSignatureInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	response := []byte(`{
+		"type":"response.completed",
+		"response":{
+			"id":"resp_reasoning_only",
+			"model":"grok-composer-2.5-fast",
+			"usage":{"input_tokens":1,"output_tokens":1},
+			"output":[{"type":"reasoning","summary":[]}]
+		}
+	}`)
+
+	out := ConvertCodexResponseToClaudeNonStream(ctx, "", originalRequest, nil, response, nil)
+	parsed := gjson.ParseBytes(out)
+
+	content := parsed.Get("content")
+	if !content.IsArray() || len(content.Array()) == 0 {
+		t.Fatalf("expected at least one content block for reasoning-only payload, got %s", string(out))
+	}
+	if got := content.Array()[0].Get("type").String(); got != "text" {
+		t.Fatalf("content block type = %q, want text", got)
+	}
+	if got := content.Array()[0].Get("text").String(); got != " " {
+		t.Fatalf("fallback text = %q, want single space", got)
+	}
+}
+
+func TestConvertCodexResponseToClaudeNonStream_MessageWithEmptyTextInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	response := []byte(`{
+		"type":"response.completed",
+		"response":{
+			"id":"resp_empty_message",
+			"model":"grok-composer-2.5-fast",
+			"usage":{"input_tokens":1,"output_tokens":0},
+			"output":[{"type":"message","content":[{"type":"output_text","text":""}]}]
+		}
+	}`)
+
+	out := ConvertCodexResponseToClaudeNonStream(ctx, "", originalRequest, nil, response, nil)
+	parsed := gjson.ParseBytes(out)
+
+	content := parsed.Get("content")
+	if !content.IsArray() || len(content.Array()) == 0 {
+		t.Fatalf("expected at least one content block for empty message text, got %s", string(out))
+	}
+	if got := content.Array()[0].Get("type").String(); got != "text" {
+		t.Fatalf("content block type = %q, want text", got)
+	}
+	if got := content.Array()[0].Get("text").String(); got != " " {
+		t.Fatalf("fallback text = %q, want single space", got)
+	}
+}
+
+func TestConvertCodexResponseToClaudeNonStream_ReasoningWithSummaryAlsoInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	response := []byte(`{
+		"type":"response.completed",
+		"response":{
+			"id":"resp_reasoning_summary",
+			"model":"grok-composer-2.5-fast",
+			"usage":{"input_tokens":1,"output_tokens":1},
+			"output":[
+				{
+					"type":"reasoning",
+					"encrypted_content":"enc_sig",
+					"summary":[{"type":"summary_text","text":"internal reasoning"}]
+				}
+			]
+		}
+	}`)
+
+	out := ConvertCodexResponseToClaudeNonStream(ctx, "", originalRequest, nil, response, nil)
+	parsed := gjson.ParseBytes(out)
+
+	content := parsed.Get("content")
+	if !content.IsArray() || len(content.Array()) < 2 {
+		t.Fatalf("expected thinking + text blocks, got %s", string(out))
+	}
+	if got := content.Array()[0].Get("type").String(); got != "thinking" {
+		t.Fatalf("first block type = %q, want thinking", got)
+	}
+	if got := content.Array()[1].Get("type").String(); got != "text" {
+		t.Fatalf("second block type = %q, want text", got)
+	}
+	if got := content.Array()[1].Get("text").String(); got != " " {
+		t.Fatalf("fallback text = %q, want single space", got)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamToolUseDoesNotEmitSpuriousTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"tools":[{"name":"Bash","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.content_part.added\"}"),
+		[]byte("data: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"Bash\"}}"),
+		[]byte("data: {\"type\":\"response.function_call_arguments.done\",\"arguments\":\"{\\\"command\\\":\\\"echo hello\\\"}\"}"),
+		[]byte("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"Bash\",\"arguments\":\"{\\\"command\\\":\\\"echo hello\\\"}\"}}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if got := countClaudeStreamContentBlockStart(outputs, "text"); got != 0 {
+		t.Fatalf("text content_block_start count = %d, want 0 for tool-only stream; outputs=%q", got, outputs)
+	}
+	if got := countClaudeStreamContentBlockStart(outputs, "tool_use"); got != 1 {
+		t.Fatalf("tool_use content_block_start count = %d, want 1; outputs=%q", got, outputs)
+	}
+	toolIndex := int64(-1)
+	for _, out := range outputs {
+		for _, line := range strings.Split(string(out), "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			data := gjson.Parse(strings.TrimPrefix(line, "data: "))
+			if data.Get("type").String() == "content_block_start" && data.Get("content_block.type").String() == "tool_use" {
+				toolIndex = data.Get("index").Int()
+			}
+		}
+	}
+	if toolIndex != 0 {
+		t.Fatalf("tool_use block index = %d, want 0", toolIndex)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamLateContentPartAddedDoesNotDuplicateTextStart(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}"),
+		[]byte("data: {\"type\":\"response.content_part.added\"}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if got := countClaudeStreamContentBlockStart(outputs, "text"); got != 1 {
+		t.Fatalf("text content_block_start count = %d, want 1; outputs=%q", got, outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamTextDeltaWithoutContentPartAddedStartsBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStart(outputs, "text") {
+		t.Fatalf("expected text content_block_start before delta; outputs=%q", outputs)
+	}
+	if !hasClaudeStreamTextDelta(outputs, "hello") {
+		t.Fatalf("expected hello text_delta; outputs=%q", outputs)
+	}
+	if !hasClaudeStreamContentBlockStop(outputs, 0) {
+		t.Fatalf("expected content_block_stop before message_delta; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamTextWithoutContentPartDoneClosesBlockOnCompleted(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.content_part.added\"}"),
+		[]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStop(outputs, 0) {
+		t.Fatalf("expected content_block_stop before message_delta when content_part.done omitted; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamCompletedWithPatchedOutputEmitsText(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte(`data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1},"output":[{"type":"message","content":[{"type":"output_text","text":"patched"}]}]}}`),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamTextDelta(outputs, "patched") {
+		t.Fatalf("expected text from completed response.output; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamCompletedWithoutContentInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStart(outputs, "text") {
+		t.Fatalf("expected injected text content_block_start before message_delta; outputs=%q", outputs)
+	}
+	if !hasClaudeStreamTextDelta(outputs, " ") {
+		t.Fatalf("expected fallback text_delta with single space; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamReasoningWithSummaryAlsoInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.reasoning_summary_part.added\"}"),
+		[]byte("data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Let me think\"}"),
+		[]byte("data: {\"type\":\"response.reasoning_summary_part.done\"}"),
+		[]byte("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"encrypted_content\":\"enc_sig\"}}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStart(outputs, "thinking") {
+		t.Fatalf("expected thinking content_block_start; outputs=%q", outputs)
+	}
+	if !hasClaudeStreamContentBlockStart(outputs, "text") {
+		t.Fatalf("expected fallback text content_block_start after thinking-only stream; outputs=%q", outputs)
+	}
+	if !hasClaudeStreamTextDelta(outputs, " ") {
+		t.Fatalf("expected fallback text_delta with single space; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamReasoningOnlyWithoutSignatureInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"messages":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\"}}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStart(outputs, "text") {
+		t.Fatalf("expected injected text content_block_start for reasoning-only stream; outputs=%q", outputs)
+	}
+}
+
+func TestConvertCodexResponseToClaude_StreamOutputItemDoneMessageWithEmptyTextInjectsTextBlock(t *testing.T) {
+	ctx := context.Background()
+	originalRequest := []byte(`{"tools":[]}`)
+	var param any
+
+	chunks := [][]byte{
+		[]byte("data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"grok-composer-2.5-fast\"}}"),
+		[]byte("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"\"}]},\"output_index\":0}"),
+		[]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}"),
+	}
+
+	var outputs [][]byte
+	for _, chunk := range chunks {
+		outputs = append(outputs, ConvertCodexResponseToClaude(ctx, "", originalRequest, nil, chunk, &param)...)
+	}
+
+	if !hasClaudeStreamContentBlockStart(outputs, "text") {
+		t.Fatalf("expected injected text content_block_start for empty message item; outputs=%q", outputs)
+	}
+}
+
+func countClaudeStreamContentBlockStart(outputs [][]byte, blockType string) int {
+	count := 0
+	for _, out := range outputs {
+		for _, line := range strings.Split(string(out), "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			data := gjson.Parse(strings.TrimPrefix(line, "data: "))
+			if data.Get("type").String() == "content_block_start" && data.Get("content_block.type").String() == blockType {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func hasClaudeStreamContentBlockStart(outputs [][]byte, blockType string) bool {
+	return countClaudeStreamContentBlockStart(outputs, blockType) > 0
+}
+
+func hasClaudeStreamContentBlockStop(outputs [][]byte, index int64) bool {
+	for _, out := range outputs {
+		for _, line := range strings.Split(string(out), "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			data := gjson.Parse(strings.TrimPrefix(line, "data: "))
+			if data.Get("type").String() == "content_block_stop" && data.Get("index").Int() == index {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasClaudeStreamTextDelta(outputs [][]byte, wantText string) bool {
+	for _, out := range outputs {
+		for _, line := range strings.Split(string(out), "\n") {
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			data := gjson.Parse(strings.TrimPrefix(line, "data: "))
+			if data.Get("type").String() == "content_block_delta" &&
+				data.Get("delta.type").String() == "text_delta" &&
+				data.Get("delta.text").String() == wantText {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func findClaudeStreamStopReason(outputs [][]byte) (string, bool) {
 	messageDelta, ok := findClaudeStreamMessageDelta(outputs)
 	if !ok {
