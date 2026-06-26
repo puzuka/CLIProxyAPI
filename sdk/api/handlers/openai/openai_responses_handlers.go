@@ -393,6 +393,11 @@ func (h *OpenAIResponsesAPIHandler) Responses(c *gin.Context) {
 	// ON; operators may opt-out via guideline-injection.enabled: false.
 	rawJSON = guideline.ApplyFromConfig(guideline.FormatOpenAIResponses, rawJSON, h.Cfg)
 
+	modelName := gjson.GetBytes(rawJSON, "model").String()
+	finishSuperLog := beginSuperResponsesLog(c, h.Cfg, "responses", modelName, rawJSON)
+	defer finishSuperLog()
+	rawJSON = stripToolChoiceWithoutTools(rawJSON)
+
 	// Check if the client requested a streaming response.
 	streamResult := gjson.GetBytes(rawJSON, "stream")
 	if streamResult.Type == gjson.True {
@@ -420,6 +425,11 @@ func (h *OpenAIResponsesAPIHandler) Compact(c *gin.Context) {
 	// call. Default ON; opt out via guideline-injection.enabled: false.
 	rawJSON = guideline.ApplyFromConfig(guideline.FormatOpenAIResponses, rawJSON, h.Cfg)
 
+	modelName := gjson.GetBytes(rawJSON, "model").String()
+	finishSuperLog := beginSuperResponsesLog(c, h.Cfg, "compact", modelName, rawJSON)
+	defer finishSuperLog()
+	rawJSON = stripToolChoiceWithoutTools(rawJSON)
+
 	streamResult := gjson.GetBytes(rawJSON, "stream")
 	if streamResult.Type == gjson.True {
 		c.JSON(http.StatusBadRequest, handlers.ErrorResponse{
@@ -437,7 +447,6 @@ func (h *OpenAIResponsesAPIHandler) Compact(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "application/json")
-	modelName := gjson.GetBytes(rawJSON, "model").String()
 	// Enforce API-key policy (allowed-models, providers, quota, status) on the
 	// original model the client requested *before* applyCompactModelFallback
 	// rewrites it to a system-level fallback (e.g. gpt-5.5). Otherwise an
@@ -617,6 +626,24 @@ func applyCompactModelFallback(h *OpenAIResponsesAPIHandler, modelName string, r
 	return updated, fallbackModel, true
 }
 
+// stripToolChoiceWithoutTools removes tool_choice when no tools are declared.
+// Codex compaction via /v1/responses often sends tools:[] with tool_choice:"auto",
+// which upstream rejects with invalid-argument.
+func stripToolChoiceWithoutTools(rawJSON []byte) []byte {
+	if !gjson.GetBytes(rawJSON, "tool_choice").Exists() {
+		return rawJSON
+	}
+	tools := gjson.GetBytes(rawJSON, "tools")
+	if tools.Exists() && tools.IsArray() && len(tools.Array()) > 0 {
+		return rawJSON
+	}
+	updated, err := sjson.DeleteBytes(rawJSON, "tool_choice")
+	if err != nil {
+		return rawJSON
+	}
+	return updated
+}
+
 // stripReasoningItems removes every element from the top-level "input" array
 // whose "type" is "reasoning". It returns the modified payload and the count
 // of removed items. When "input" is missing or not an array the original
@@ -741,6 +768,7 @@ func (h *OpenAIResponsesAPIHandler) handleNonStreamingResponse(c *gin.Context, r
 func (h *OpenAIResponsesAPIHandler) handleStreamingResponse(c *gin.Context, rawJSON []byte) {
 	// Get the http.Flusher interface to manually flush the response.
 	flusher, ok := c.Writer.(http.Flusher)
+	modelName := gjson.GetBytes(rawJSON, "model").String()
 	if !ok {
 		c.JSON(http.StatusInternalServerError, handlers.ErrorResponse{
 			Error: handlers.ErrorDetail{
@@ -752,7 +780,6 @@ func (h *OpenAIResponsesAPIHandler) handleStreamingResponse(c *gin.Context, rawJ
 	}
 
 	// New core execution path
-	modelName := gjson.GetBytes(rawJSON, "model").String()
 	cliCtx, cliCancel := h.GetContextWithCancel(h, c, context.Background())
 	dataChan, upstreamHeaders, errChan := h.ExecuteStreamWithAuthManager(cliCtx, h.HandlerType(), modelName, rawJSON, "")
 

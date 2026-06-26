@@ -1,15 +1,19 @@
 package openai
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	sdkconfig "github.com/router-for-me/CLIProxyAPI/v7/sdk/config"
 	log "github.com/sirupsen/logrus"
+	"github.com/tidwall/gjson"
 )
 
 // compactLogDir is the directory where compact trigger-log files are written.
@@ -171,4 +175,167 @@ func asyncCustomCompactTriggerLog(cfg *sdkconfig.SDKConfig, requestModel, compac
 	copy(outputCopy, output)
 
 	go writeCustomCompactTriggerLog(requestModel, compactModel, inputCopy, outputCopy, duration)
+}
+
+// superResponsesLogDir is where super-log files are written (one file per request).
+const superResponsesLogDir = "logs/compact"
+
+// superResponsesLogFileMode keeps super-log files private to the runtime user.
+const superResponsesLogFileMode = 0o600
+
+// superResponsesLogEntry is the JSON structure for each super-log file.
+type superResponsesLogEntry struct {
+	Timestamp  string          `json:"timestamp"`
+	Endpoint   string          `json:"endpoint"`
+	Model      string          `json:"model,omitempty"`
+	Input      json.RawMessage `json:"input"`
+	Output     json.RawMessage `json:"output"`
+	Tools      json.RawMessage `json:"tools,omitempty"`
+	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
+}
+
+var superResponsesLogSeq uint64
+
+// shouldEnableSuperLog reports whether compact super-logging is active.
+func shouldEnableSuperLog(cfg *sdkconfig.SDKConfig) bool {
+	return cfg != nil && cfg.Compact.SuperLog
+}
+
+// extractToolExcerpts returns tools and tool_choice excerpts from a Responses payload.
+func extractToolExcerpts(input []byte) (tools, toolChoice json.RawMessage) {
+	if len(input) == 0 {
+		return nil, nil
+	}
+	if toolsResult := gjson.GetBytes(input, "tools"); toolsResult.Exists() {
+		tools = json.RawMessage(toolsResult.Raw)
+	}
+	if toolChoiceResult := gjson.GetBytes(input, "tool_choice"); toolChoiceResult.Exists() {
+		toolChoice = json.RawMessage(toolChoiceResult.Raw)
+	}
+	return tools, toolChoice
+}
+
+// buildSuperLogEntry constructs a super-log entry from request/response bytes.
+func buildSuperLogEntry(endpoint, model string, input, output []byte, now time.Time) superResponsesLogEntry {
+	tools, toolChoice := extractToolExcerpts(input)
+	entry := superResponsesLogEntry{
+		Timestamp: now.Format(time.RFC3339Nano),
+		Endpoint:  endpoint,
+		Model:     model,
+		Input:     normalizeRawJSON(input),
+		Output:    normalizeRawJSON(output),
+	}
+	if len(tools) > 0 {
+		entry.Tools = tools
+	}
+	if len(toolChoice) > 0 {
+		entry.ToolChoice = toolChoice
+	}
+	return entry
+}
+
+// ensureSuperResponsesLogDir creates logs/compact/ if needed. Errors are logged only.
+func ensureSuperResponsesLogDir() string {
+	dir := superResponsesLogDir
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Warnf("compact super-log: failed to create log directory %s: %v", dir, err)
+	}
+	return dir
+}
+
+func superResponsesLogFilename(t time.Time) string {
+	seq := atomic.AddUint64(&superResponsesLogSeq, 1)
+	return fmt.Sprintf("responses-%s-%d.json", t.Format("2006-01-02T15-04-05.000000000"), seq)
+}
+
+// writeSuperLogEntryToDir writes a super-log entry to dir. Safe for goroutine use.
+func writeSuperLogEntryToDir(dir string, entry superResponsesLogEntry) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Warnf("compact super-log: recovered panic: %v", r)
+		}
+	}()
+
+	data, err := json.MarshalIndent(entry, "", "  ")
+	if err != nil {
+		log.Warnf("compact super-log: marshal error: %v", err)
+		return
+	}
+	data = append(data, '\n')
+
+	now := time.Now()
+	if entry.Timestamp != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {
+			now = parsed
+		}
+	}
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Warnf("compact super-log: failed to create log directory %s: %v", dir, err)
+		return
+	}
+
+	path := filepath.Join(dir, superResponsesLogFilename(now))
+	if err := os.WriteFile(path, data, superResponsesLogFileMode); err != nil {
+		log.Warnf("compact super-log: write error: %v", err)
+	}
+}
+
+// writeSuperResponsesLog writes a super-log entry under logs/compact/.
+func writeSuperResponsesLog(endpoint, model string, input, output []byte) {
+	entry := buildSuperLogEntry(endpoint, model, input, output, time.Now())
+	dir := ensureSuperResponsesLogDir()
+	writeSuperLogEntryToDir(dir, entry)
+}
+
+// asyncSuperResponsesLog fires writeSuperResponsesLog in a background goroutine
+// when compact.super-log is enabled in config.
+func asyncSuperResponsesLog(cfg *sdkconfig.SDKConfig, endpoint, model string, input, output []byte) {
+	if !shouldEnableSuperLog(cfg) {
+		return
+	}
+	inputCopy := make([]byte, len(input))
+	copy(inputCopy, input)
+	outputCopy := make([]byte, len(output))
+	copy(outputCopy, output)
+	go writeSuperResponsesLog(endpoint, model, inputCopy, outputCopy)
+}
+
+// superLogResponseWriter captures response bytes while delegating to the underlying writer.
+type superLogResponseWriter struct {
+	gin.ResponseWriter
+	body *bytes.Buffer
+}
+
+func (w *superLogResponseWriter) Write(b []byte) (int, error) {
+	if w.body != nil {
+		_, _ = w.body.Write(b)
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *superLogResponseWriter) WriteString(s string) (int, error) {
+	if w.body != nil {
+		_, _ = w.body.WriteString(s)
+	}
+	return w.ResponseWriter.WriteString(s)
+}
+
+// beginSuperResponsesLog wraps the Gin writer to capture output and returns a
+// finish func that must be deferred. Call immediately after reading request
+// input when super-log is enabled.
+func beginSuperResponsesLog(c *gin.Context, cfg *sdkconfig.SDKConfig, endpoint, model string, input []byte) func() {
+	if !shouldEnableSuperLog(cfg) || c == nil {
+		return func() {}
+	}
+	inputCopy := make([]byte, len(input))
+	copy(inputCopy, input)
+	body := &bytes.Buffer{}
+	c.Writer = &superLogResponseWriter{
+		ResponseWriter: c.Writer,
+		body:           body,
+	}
+	return func() {
+		asyncSuperResponsesLog(cfg, endpoint, model, inputCopy, body.Bytes())
+	}
 }

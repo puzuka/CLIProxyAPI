@@ -52,6 +52,17 @@ type SDKConfig struct {
 	// <= 0 disables keep-alives. Value is in seconds.
 	NonStreamKeepAliveInterval int `yaml:"nonstream-keepalive-interval,omitempty" json:"nonstream-keepalive-interval,omitempty"`
 
+	// Compact configures diagnostic logging for /v1/responses traffic. When
+	// SuperLog is true, each inbound /v1/responses (and /v1/responses/compact)
+	// request writes one JSON file under logs/compact/ containing the full
+	// request input (including tools and tool_choice), response output, and
+	// tool-related excerpts. Default false.
+	//
+	// Example:
+	//   compact:
+	//     super-log: true
+	Compact CompactConfig `yaml:"compact,omitempty" json:"compact,omitempty"`
+
 	// CompactFallback rewrites the model field for /v1/responses/compact requests when
 	// the requested model is served by a provider that does not natively support the
 	// Codex /responses/compact endpoint (e.g. third-party openai-compatibility upstreams
@@ -121,6 +132,14 @@ func (c GuidelineInjectionConfig) EffectivePosition() string {
 		return "prepend"
 	}
 	return c.Position
+}
+
+// CompactConfig configures diagnostic super-logging for /v1/responses endpoints.
+type CompactConfig struct {
+	// SuperLog enables async per-request file logging of full input, output, and
+	// tool excerpts for every /v1/responses and /v1/responses/compact call.
+	// Files are written to logs/compact/. Default false.
+	SuperLog bool `yaml:"super-log,omitempty" json:"super-log,omitempty"`
 }
 
 // CompactFallbackConfig configures model substitution for /v1/responses/compact

@@ -41,4 +41,30 @@ func TestConfigExampleEnablesCompactFallbackByDefault(t *testing.T) {
 	if !cfg.CustomCompact.TriggerLog {
 		t.Fatal("CustomCompact.TriggerLog = false, want true")
 	}
+	if cfg.Compact.SuperLog {
+		t.Fatal("Compact.SuperLog = true, want false in config.example.yaml")
+	}
+}
+
+func TestParseCompactSuperLogEnabled(t *testing.T) {
+	cfg, err := ParseConfigBytes([]byte(`
+compact:
+  super-log: true
+`))
+	if err != nil {
+		t.Fatalf("ParseConfigBytes: %v", err)
+	}
+	if !cfg.Compact.SuperLog {
+		t.Fatal("Compact.SuperLog = false, want true")
+	}
+}
+
+func TestParseCompactSuperLogDisabledByDefault(t *testing.T) {
+	cfg, err := ParseConfigBytes([]byte(`port: 8317`))
+	if err != nil {
+		t.Fatalf("ParseConfigBytes: %v", err)
+	}
+	if cfg.Compact.SuperLog {
+		t.Fatal("Compact.SuperLog = true, want false zero value")
+	}
 }

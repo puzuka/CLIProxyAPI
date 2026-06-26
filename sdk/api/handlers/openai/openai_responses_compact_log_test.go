@@ -504,3 +504,208 @@ func TestCustomCompactNoLogWhenTriggerLogDisabled(t *testing.T) {
 func syncOnceReset() sync.Once {
 	return sync.Once{}
 }
+
+func TestShouldEnableSuperLog(t *testing.T) {
+	if shouldEnableSuperLog(nil) {
+		t.Fatal("nil config should disable super-log")
+	}
+	cfg := &sdkconfig.SDKConfig{}
+	if shouldEnableSuperLog(cfg) {
+		t.Fatal("zero config should disable super-log")
+	}
+	cfg.Compact.SuperLog = true
+	if !shouldEnableSuperLog(cfg) {
+		t.Fatal("super-log enabled config should return true")
+	}
+}
+
+func TestBuildSuperLogEntryIncludesTools(t *testing.T) {
+	input := []byte(`{"model":"gpt-5-codex","tool_choice":"auto","tools":[{"type":"function","name":"shell"}],"input":"hello"}`)
+	output := []byte(`{"id":"resp_1","output":[]}`)
+	entry := buildSuperLogEntry("responses", "gpt-5-codex", input, output, time.Now())
+
+	if entry.Endpoint != "responses" {
+		t.Fatalf("endpoint = %q, want responses", entry.Endpoint)
+	}
+	if entry.Model != "gpt-5-codex" {
+		t.Fatalf("model = %q, want gpt-5-codex", entry.Model)
+	}
+	if len(entry.Tools) == 0 {
+		t.Fatal("expected tools excerpt")
+	}
+	if len(entry.ToolChoice) == 0 {
+		t.Fatal("expected tool_choice excerpt")
+	}
+	if !json.Valid(entry.Input) || !json.Valid(entry.Output) {
+		t.Fatalf("invalid input/output JSON: input=%s output=%s", entry.Input, entry.Output)
+	}
+}
+
+func TestWriteSuperLogEntryToDirCreatesFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "logs", "compact")
+	entry := buildSuperLogEntry(
+		"responses",
+		"gpt-5-codex",
+		[]byte(`{"model":"gpt-5-codex","tool_choice":"auto","tools":[{"type":"function"}]}`),
+		[]byte(`{"ok":true}`),
+		time.Now(),
+	)
+	writeSuperLogEntryToDir(dir, entry)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("file count = %d, want 1", len(entries))
+	}
+	if !strings.HasPrefix(entries[0].Name(), "responses-") || !strings.HasSuffix(entries[0].Name(), ".json") {
+		t.Fatalf("unexpected filename: %s", entries[0].Name())
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if !json.Valid(data) {
+		t.Fatalf("invalid JSON log: %s", data)
+	}
+	body := string(data)
+	for _, want := range []string{`"input"`, `"output"`, `"tools"`, `"tool_choice"`, `"gpt-5-codex"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in log body: %s", want, body)
+		}
+	}
+	info, err := entries[0].Info()
+	if err != nil {
+		t.Fatalf("Info: %v", err)
+	}
+	if got := info.Mode().Perm(); got != superResponsesLogFileMode {
+		t.Fatalf("file mode = %o, want %o", got, superResponsesLogFileMode)
+	}
+}
+
+func TestAsyncSuperResponsesLogSkipsWhenDisabled(t *testing.T) {
+	origWd, _ := os.Getwd()
+	tmpDir := t.TempDir()
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWd) })
+
+	cfg := &sdkconfig.SDKConfig{}
+	input := []byte(`{"model":"gpt-5-codex","tool_choice":"auto"}`)
+	asyncSuperResponsesLog(cfg, "responses", "gpt-5-codex", input, []byte(`{"ok":true}`))
+	time.Sleep(50 * time.Millisecond)
+
+	if _, err := os.Stat(filepath.Join(tmpDir, superResponsesLogDir)); !os.IsNotExist(err) {
+		t.Fatalf("expected no super-log dir when disabled, stat err=%v", err)
+	}
+}
+
+func TestSuperLogResponsesHandlerWritesFile(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	origWd, _ := os.Getwd()
+	tmpDir := t.TempDir()
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWd) })
+
+	executor := &triggerLogCaptureExecutor{provider: "codex"}
+	manager := coreauth.NewManager(nil, nil, nil)
+	manager.RegisterExecutor(executor)
+	auth := &coreauth.Auth{ID: "superlog-codex", Provider: executor.Identifier(), Status: coreauth.StatusActive}
+	if _, err := manager.Register(context.Background(), auth); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	registry.GetGlobalRegistry().RegisterClient(auth.ID, auth.Provider, []*registry.ModelInfo{{ID: "gpt-5-codex"}})
+	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
+
+	cfg := &sdkconfig.SDKConfig{}
+	cfg.Compact.SuperLog = true
+	base := handlers.NewBaseAPIHandlers(cfg, manager)
+	h := NewOpenAIResponsesAPIHandler(base)
+	router := gin.New()
+	router.POST("/v1/responses", h.Responses)
+
+	body := `{"model":"gpt-5-codex","tool_choice":"auto","tools":[{"type":"function","name":"shell"}],"input":"hello"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", resp.Code, resp.Body.String())
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	logDir := filepath.Join(tmpDir, superResponsesLogDir)
+	entries, err := os.ReadDir(logDir)
+	if err != nil {
+		t.Fatalf("ReadDir %s: %v", logDir, err)
+	}
+	found := false
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "responses-") || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		found = true
+		data, err := os.ReadFile(filepath.Join(logDir, entry.Name()))
+		if err != nil {
+			t.Fatalf("ReadFile: %v", err)
+		}
+		logBody := string(data)
+		for _, want := range []string{`"tool_choice"`, `"tools"`, `"shell"`, `"compact"`, `"result"`} {
+			if !strings.Contains(logBody, want) {
+				t.Fatalf("missing %q in %s", want, logBody)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no responses-*.json file found in %s; entries=%v", logDir, entries)
+	}
+}
+
+func TestBeginSuperResponsesLogCapturesOutput(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	origWd, _ := os.Getwd()
+	tmpDir := t.TempDir()
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWd) })
+
+	cfg := &sdkconfig.SDKConfig{}
+	cfg.Compact.SuperLog = true
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+
+	input := []byte(`{"model":"gpt-5-codex","tool_choice":"auto","tools":[{"type":"function"}]}`)
+	finish := beginSuperResponsesLog(c, cfg, "responses", "gpt-5-codex", input)
+	_, _ = c.Writer.Write([]byte(`{"id":"resp_1"}`))
+	finish()
+
+	time.Sleep(100 * time.Millisecond)
+
+	logDir := filepath.Join(tmpDir, superResponsesLogDir)
+	entries, err := os.ReadDir(logDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected one log file in %s, err=%v entries=%v", logDir, err, entries)
+	}
+	data, err := os.ReadFile(filepath.Join(logDir, entries[0].Name()))
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	body := string(data)
+	for _, want := range []string{`"tool_choice"`, `"tools"`, `"resp_1"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in %s", want, body)
+		}
+	}
+}

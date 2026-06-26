@@ -204,6 +204,12 @@ streaming:
   keepalive-seconds: 15   # Default: 15. <= 0 disables keep-alives.
   bootstrap-retries: 1    # Default: 0 (disabled). Retries before first byte is sent.
 
+# Diagnostic logging for /v1/responses and /v1/responses/compact. When enabled,
+# each request writes one JSON file under logs/compact/ with full input, output,
+# and tool/tool_choice excerpts. Off by default.
+compact:
+  super-log: false
+
 # Route /v1/responses/compact for non-Codex providers through Codex by default.
 # Requires at least one active Codex auth for the configured model.
 compact-fallback:
