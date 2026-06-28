@@ -29,6 +29,15 @@
 //	CAPTION_CACHE_DIR     default $TMPDIR/cli-proxy-api-vision-cache
 //	CAPTION_CONCURRENCY   default 4
 //	VISION_DISABLE        when "1", middleware is bypassed entirely
+//	VISION_MODE           CUSTOM (default) | DEFAULT_MODEL | INCLUDE_MODEL
+//	VISION_CUSTOM_MODELS  comma-separated model list used by INCLUDE_MODEL mode
+//
+// VISION_MODE selects which requests are captioned:
+//
+//	CUSTOM         caption images for every request (default, legacy behavior).
+//	DEFAULT_MODEL  never caption; the target model handles images itself.
+//	INCLUDE_MODEL  caption only when the request "model" is listed in
+//	               VISION_CUSTOM_MODELS; all other models pass through untouched.
 package visionmw
 
 import (
@@ -62,6 +71,56 @@ const (
 	internalValue  = "1"
 )
 
+// visionMode selects which requests get image captioning.
+type visionMode int
+
+const (
+	// modeCustom captions images for every request (default, legacy behavior).
+	modeCustom visionMode = iota
+	// modeDefaultModel never captions; the target model handles images itself.
+	modeDefaultModel
+	// modeIncludeModel captions only when the request model is in includeModels.
+	modeIncludeModel
+)
+
+func (m visionMode) String() string {
+	switch m {
+	case modeDefaultModel:
+		return "DEFAULT_MODEL"
+	case modeIncludeModel:
+		return "INCLUDE_MODEL"
+	default:
+		return "CUSTOM"
+	}
+}
+
+// parseVisionMode maps the VISION_MODE env value to a visionMode. Unknown
+// values fall back to CUSTOM (the legacy "caption everything" behavior).
+func parseVisionMode(s string) visionMode {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "", "CUSTOM":
+		return modeCustom
+	case "DEFAULT_MODEL", "DEFAULT":
+		return modeDefaultModel
+	case "INCLUDE_MODEL", "INCLUDE":
+		return modeIncludeModel
+	default:
+		log.Warnf("[vision] unknown VISION_MODE=%q, falling back to CUSTOM", s)
+		return modeCustom
+	}
+}
+
+// parseModelSet turns a comma-separated list into a lower-cased lookup set.
+func parseModelSet(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out[p] = true
+		}
+	}
+	return out
+}
+
 const defaultPrompt = "You are an image-description assistant for a coding agent. " +
 	"Describe the image as concretely and faithfully as possible: " +
 	"identify text content (transcribe verbatim when readable), UI elements, " +
@@ -72,18 +131,29 @@ const defaultPrompt = "You are an image-description assistant for a coding agent
 // New returns a Gin middleware configured from cfg + env vars.
 // When VISION_DISABLE=1 the returned middleware is a no-op.
 func New(cfg *config.Config) gin.HandlerFunc {
+	noop := func(c *gin.Context) { c.Next() }
 	if os.Getenv("VISION_DISABLE") == "1" {
 		log.Info("[vision] disabled via VISION_DISABLE=1")
-		return func(c *gin.Context) { c.Next() }
+		return noop
 	}
+	mode := parseVisionMode(os.Getenv("VISION_MODE"))
+	if mode == modeDefaultModel {
+		log.Info("[vision] VISION_MODE=DEFAULT_MODEL: captioning off, target models handle images")
+		return noop
+	}
+	includeModels := parseModelSet(os.Getenv("VISION_CUSTOM_MODELS"))
+	if mode == modeIncludeModel && len(includeModels) == 0 {
+		log.Warn("[vision] VISION_MODE=INCLUDE_MODEL but VISION_CUSTOM_MODELS is empty: no requests will be captioned")
+	}
+
 	cc := loadConfig(cfg)
-	log.Infof("[vision] enabled: model=%s base=%s prompt=%dB max_tokens=%d cache=%s",
-		cc.Model, cc.UpstreamBase, len(cc.Prompt), cc.MaxTokens, cc.CacheDir)
+	log.Infof("[vision] enabled: mode=%s model=%s base=%s prompt=%dB max_tokens=%d cache=%s",
+		mode, cc.Model, cc.UpstreamBase, len(cc.Prompt), cc.MaxTokens, cc.CacheDir)
 
 	visionPaths := map[string]bool{
-		"/v1/chat/completions": true,
-		"/v1/responses":        true,
-		"/v1/messages":         true,
+		"/v1/chat/completions":         true,
+		"/v1/responses":                true,
+		"/v1/messages":                 true,
 		"/backend-api/codex/responses": true,
 	}
 
@@ -126,6 +196,20 @@ func New(cfg *config.Config) gin.HandlerFunc {
 			c.Request.ContentLength = int64(len(body))
 			c.Next()
 			return
+		}
+
+		// INCLUDE_MODEL mode: only caption requests whose target model is
+		// listed in VISION_CUSTOM_MODELS; everything else handles images
+		// itself, so forward the original (still-encoded) body unchanged.
+		if mode == modeIncludeModel {
+			model, _ := doc["model"].(string)
+			if !includeModels[strings.ToLower(strings.TrimSpace(model))] {
+				log.Debugf("[vision] model %q not in VISION_CUSTOM_MODELS — passthrough", model)
+				c.Request.Body = io.NopCloser(bytes.NewReader(body))
+				c.Request.ContentLength = int64(len(body))
+				c.Next()
+				return
+			}
 		}
 
 		refs := collectImages(doc)

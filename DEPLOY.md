@@ -343,9 +343,16 @@ CLIProxyAPI includes an in-process vision middleware that automatically describe
 Configure it in your `.env` file:
 ```env
 VISION_DISABLE=0                  # Set to 1 to completely disable the vision middleware
+VISION_MODE=CUSTOM                # CUSTOM (caption all) | DEFAULT_MODEL (never) | INCLUDE_MODEL (only listed models)
+VISION_CUSTOM_MODELS=deepseek-v4-pro,kimi-k2.6  # Models captioned when VISION_MODE=INCLUDE_MODEL
 CAPTION_MODEL=gpt-5.5             # The vision model used to describe images
 CAPTION_MAX_TOKENS=1000           # Max tokens for the image description
 ```
+
+`VISION_MODE` controls which requests are captioned:
+- **CUSTOM** (default): every request with images is captioned, regardless of model.
+- **DEFAULT_MODEL**: captioning is off; the target model handles images natively.
+- **INCLUDE_MODEL**: only requests whose `model` is in `VISION_CUSTOM_MODELS` are captioned; all others pass through untouched.
 
 ## Security Notes
 
